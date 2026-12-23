@@ -1,0 +1,22 @@
+__pycache__/
+*.py[oc]
+.venv/
+dist/
+build/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Samples, results and fetched data are never committed
+*.exe
+*.dll
+*.sys
+*.evtx
+*.pcap
+workspace/
+
+# Web
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
