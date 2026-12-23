@@ -1,0 +1,753 @@
+@import "tailwindcss";
+
+/*
+ * One cold hue (245) for every neutral and the accent; warm hues only for severity.
+ * Rules between rows, one left edge, and mono for anything that came out of a file.
+ */
+:root {
+  color-scheme: light;
+  --bg: oklch(98.5% 0.004 245);
+  --surface: oklch(100% 0 0);
+  --sunken: oklch(95.5% 0.008 245);
+  --line: oklch(89% 0.012 245);
+  --text: oklch(23% 0.02 245);
+  --muted: oklch(47% 0.022 245);
+  --accent: oklch(43% 0.085 245);
+  --accent-text: oklch(98.5% 0.01 245);
+  --warn: oklch(49% 0.15 40);
+  --warn-bg: oklch(95% 0.03 40);
+  --amber: oklch(58% 0.12 75);
+  --shadow: oklch(35% 0.05 245 / 0.14);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: oklch(17% 0.012 245);
+  --surface: oklch(21.5% 0.015 245);
+  --sunken: oklch(25% 0.016 245);
+  --line: oklch(31% 0.018 245);
+  --text: oklch(93% 0.01 245);
+  --muted: oklch(73% 0.02 245);
+  --accent: oklch(79% 0.11 245);
+  --accent-text: oklch(19% 0.03 245);
+  --warn: oklch(77% 0.12 50);
+  --warn-bg: oklch(27% 0.045 45);
+  --amber: oklch(82% 0.11 85);
+  --shadow: oklch(5% 0.03 245 / 0.6);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-warn: var(--warn);
+  --color-amber: var(--amber);
+  --font-sans: var(--font-plex-sans), sans-serif;
+  --font-mono: var(--font-plex-mono), monospace;
+}
+
+@utility btn-icon {
+  width: 2.5rem;
+  padding-inline: 0;
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--text);
+    hanging-punctuation: first last;
+  }
+  body {
+    min-height: 100svh;
+    overflow-x: clip;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    font-variant-numeric: tabular-nums;
+  }
+  code,
+  pre,
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    font-variant-numeric: slashed-zero tabular-nums;
+    font-feature-settings: "zero";
+    overflow-wrap: anywhere;
+  }
+  h1 {
+    font-size: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+  a {
+    text-underline-offset: 0.2em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--accent) 30%, transparent);
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    min-height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: 0 1px 2px var(--shadow);
+    transition:
+      transform 120ms var(--ease-out),
+      background-color 160ms var(--ease-out),
+      border-color 160ms var(--ease-out);
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--sunken);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .btn-primary {
+    border-color: color-mix(in oklch, var(--accent) 80%, black);
+    background: var(--accent);
+    color: var(--accent-text);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, white 22%, transparent),
+      0 1px 2px var(--shadow),
+      0 4px 12px -4px var(--shadow);
+  }
+  .nudge {
+    transition: transform 200ms var(--ease-out);
+  }
+  .btn:hover:not(:disabled) .nudge {
+    transform: translateY(-2px);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: color-mix(in oklch, var(--accent) 88%, var(--text));
+  }
+  .btn-quiet {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+  .btn-danger {
+    border-color: var(--warn);
+    background: var(--warn-bg);
+    color: var(--warn);
+  }
+
+  .field {
+    min-height: 2.5rem;
+    width: 100%;
+    padding: 0 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--surface);
+  }
+
+  .segmented {
+    display: inline-flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 0.625rem;
+    background: var(--sunken);
+  }
+  .segmented > * {
+    display: inline-flex;
+    min-height: 2.125rem;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0 0.875rem;
+    border-radius: 0.4375rem;
+    color: var(--muted);
+    font-weight: 500;
+    white-space: nowrap;
+    transition: color 160ms var(--ease-out);
+  }
+  .segmented > [aria-current="true"],
+  .segmented > :has(:checked) {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 3px var(--shadow);
+  }
+  @media (max-width: 24rem) {
+    .segmented > * {
+      padding-inline: 0.625rem;
+    }
+  }
+  .segmented input {
+    position: absolute;
+    opacity: 0;
+  }
+  .segmented > :has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @supports (anchor-scope: all) {
+    .segmented {
+      position: relative;
+      isolation: isolate;
+      anchor-scope: --segment;
+    }
+    .segmented > [aria-current="true"],
+    .segmented > :has(:checked) {
+      anchor-name: --segment;
+      background: transparent;
+      box-shadow: none;
+    }
+    .segmented::before {
+      content: "";
+      position: absolute;
+      position-anchor: --segment;
+      top: anchor(top);
+      left: anchor(left);
+      width: anchor-size(width);
+      height: anchor-size(height);
+      z-index: -1;
+      border-radius: 0.4375rem;
+      background: var(--surface);
+      box-shadow: 0 1px 3px var(--shadow);
+      transition:
+        top 260ms var(--ease-out),
+        left 260ms var(--ease-out),
+        width 260ms var(--ease-out);
+    }
+  }
+
+  /* Rows bleed past the text edge on hover, so text stays on the page's one line. */
+  .ledger > li {
+    margin-inline: -0.75rem;
+    padding: 0.875rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    transition: background-color 160ms var(--ease-out);
+  }
+  .ledger > li:hover {
+    background: var(--sunken);
+  }
+
+  .sheet {
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: min(32rem, 80svh);
+    margin: 12svh auto auto;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 0.875rem;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 24px 60px var(--shadow);
+    opacity: 0;
+    transform: translateY(0.5rem);
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out),
+      overlay 160ms allow-discrete,
+      display 160ms allow-discrete;
+  }
+  .sheet[open] {
+    opacity: 1;
+    transform: none;
+  }
+  @starting-style {
+    .sheet[open] {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+  .sheet::backdrop {
+    background: oklch(15% 0.03 245 / 0.45);
+  }
+  @media (max-width: 40rem) {
+    .sheet {
+      width: 100vw;
+      max-width: 100vw;
+      margin: auto 0 0;
+      border-radius: 0.875rem 0.875rem 0 0;
+      transform: translateY(2rem);
+    }
+  }
+
+  /* Content fades under the header through an eased ramp, not a linear one. */
+  .header-fade::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 1.25rem;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      var(--bg) 0%,
+      color-mix(in oklch, var(--bg) 74%, transparent) 19%,
+      color-mix(in oklch, var(--bg) 45%, transparent) 41%,
+      color-mix(in oklch, var(--bg) 19%, transparent) 65%,
+      transparent 100%
+    );
+  }
+
+  .enter {
+    animation: enter 220ms var(--ease-out) both;
+  }
+  .spinner {
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: spin 700ms linear infinite;
+  }
+  .dropzone {
+    position: relative;
+    padding: 1.5rem;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 0.875rem;
+    background:
+      radial-gradient(var(--line) 1px, transparent 1.5px) 0 0 / 14px 14px,
+      var(--surface);
+    box-shadow: 0 1px 3px var(--shadow);
+    transition:
+      border-color 160ms var(--ease-out),
+      transform 200ms var(--ease-out);
+  }
+  .dropzone p {
+    background: var(--surface);
+  }
+  .dropzone[data-over="true"] {
+    border-color: var(--accent);
+    transform: scale(1.01);
+  }
+  .rail {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 3px;
+    accent-color: var(--accent);
+  }
+
+  /* The name of a row nudges toward where the click leads. */
+  .row-link {
+    transition: transform 180ms var(--ease-out);
+  }
+  li:hover .row-link {
+    transform: translateX(3px);
+  }
+
+  .group-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-top: 1.5rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+  .matrix {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+  .matrix th {
+    padding: 0.5rem 0.75rem 0.5rem 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .matrix td {
+    padding: 0.625rem 0.75rem 0.625rem 0;
+    border-top: 1px solid var(--line);
+    vertical-align: top;
+  }
+  .miss {
+    color: var(--warn);
+    font-weight: 600;
+  }
+  /* On a phone each row becomes a small list, so nothing scrolls sideways. */
+  @media (max-width: 40rem) {
+    .matrix thead {
+      display: none;
+    }
+    .matrix tr {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding-block: 0.5rem;
+      border-top: 1px solid var(--line);
+    }
+    .matrix td {
+      padding-block: 0.125rem;
+      border: 0;
+    }
+    .matrix td[data-label]::before {
+      content: attr(data-label) " ";
+      color: var(--muted);
+      font-weight: 400;
+    }
+  }
+
+  .path-list {
+    display: grid;
+    gap: 2px;
+    overflow-y: auto;
+    padding: 3px;
+  }
+  .path-list button {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    text-align: left;
+    transition:
+      background-color 160ms var(--ease-out),
+      border-color 160ms var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+  .path-list button:hover {
+    background: var(--sunken);
+  }
+  .path-list button:active {
+    transform: scale(0.99);
+  }
+  .path-list button[aria-pressed="true"] {
+    border-color: var(--line);
+    background: var(--surface);
+    box-shadow: 0 1px 4px var(--shadow);
+  }
+
+  .graph {
+    height: min(28rem, 70svh);
+    margin-top: 1rem;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 0.875rem;
+    background: var(--surface);
+    --xy-background-pattern-color: var(--line);
+    --xy-edge-stroke: var(--line);
+    --xy-attribution-background-color: transparent;
+    --xy-controls-button-background-color: var(--surface);
+    --xy-controls-button-background-color-hover: var(--sunken);
+    --xy-controls-button-color: var(--text);
+    --xy-controls-button-border-color: var(--line);
+  }
+  .graph .react-flow__edge-textbg {
+    fill: var(--surface);
+  }
+  .graph .react-flow__edge-text {
+    fill: var(--muted);
+    font-size: 11px;
+  }
+  .graph .react-flow__handle {
+    opacity: 0;
+  }
+  .graph .graph-on {
+    --xy-edge-stroke: var(--warn);
+    --xy-edge-stroke-width: 2;
+  }
+  .graph .graph-off {
+    opacity: 0.8;
+  }
+  .command {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+    padding: 0.375rem 0.375rem 0.375rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--sunken);
+  }
+  .command code {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Severity is a short bar plus the word, so colour is never the only signal. */
+  .sev {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 5.5rem;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+  .sev::before {
+    content: "";
+    width: 3px;
+    height: 1.1rem;
+    border-radius: 2px;
+    background: var(--line);
+    transform-origin: bottom;
+    animation: grow 420ms var(--ease-out) both;
+  }
+  .sev[data-level="high"] {
+    color: var(--warn);
+  }
+  .sev[data-level="high"]::before {
+    background: var(--warn);
+  }
+  .sev[data-level="medium"] {
+    color: var(--amber);
+  }
+  .sev[data-level="medium"]::before {
+    background: var(--amber);
+  }
+  .sev[data-level="low"]::before {
+    background: var(--accent);
+  }
+
+  .panel {
+    border: 1px solid var(--line);
+    border-radius: 0.875rem;
+    background: var(--surface);
+    box-shadow: 0 1px 3px var(--shadow);
+  }
+
+  /* Content that unfolds in place, animated where the browser can size to auto. */
+  details.fold {
+    interpolate-size: allow-keywords;
+  }
+  details.fold::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 260ms var(--ease-out),
+      content-visibility 260ms allow-discrete;
+  }
+  details.fold[open]::details-content {
+    height: auto;
+  }
+  details.fold > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.875rem;
+    list-style: none;
+  }
+  details.fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .chevron {
+    margin-left: auto;
+    color: var(--muted);
+    transition: transform 220ms var(--ease-out);
+  }
+  details[open] > summary .chevron {
+    transform: rotate(90deg);
+  }
+
+  /* One bar per block of the file; height is entropy. */
+  .entropy {
+    display: flex;
+    height: 7rem;
+    align-items: flex-end;
+    gap: 1px;
+    padding: 0.75rem;
+  }
+  .entropy i {
+    flex: 1;
+    min-width: 0;
+    border-radius: 1px 1px 0 0;
+    background: color-mix(in oklch, var(--accent) 55%, var(--line));
+    transform-origin: bottom;
+    animation: grow 600ms var(--ease-out) both;
+    transition: opacity 120ms;
+  }
+  .entropy i[data-hot="true"] {
+    background: var(--warn);
+  }
+  .entropy:hover i:not(:hover) {
+    opacity: 0.55;
+  }
+
+  .meter {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--sunken);
+  }
+  .meter i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transform-origin: left;
+    animation: sweep 800ms var(--ease-out) both;
+  }
+  .meter i[data-level="high"] {
+    background: var(--warn);
+  }
+  .meter i[data-level="medium"] {
+    background: var(--amber);
+  }
+
+  .code {
+    max-height: 30rem;
+    overflow: auto;
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.875rem;
+    background: var(--sunken);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    white-space: pre;
+    tab-size: 2;
+  }
+  .code .add {
+    display: block;
+    background: color-mix(in oklch, var(--accent) 18%, transparent);
+  }
+  .code .del {
+    display: block;
+    background: var(--warn-bg);
+    color: var(--warn);
+  }
+
+  .stagger > * {
+    animation: enter 360ms var(--ease-out) both;
+    animation-delay: calc(min(var(--i, 0), 16) * 35ms);
+  }
+
+  .tree {
+    padding-left: 1.25rem;
+    border-left: 1px solid var(--line);
+  }
+
+  .block-node {
+    display: grid;
+    align-content: start;
+    width: 320px;
+    padding: 0.375rem 0.625rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--surface);
+    font-size: 0.75rem;
+    line-height: 16px;
+  }
+  .block-node span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .block-node strong {
+    color: var(--accent);
+    line-height: 20px;
+  }
+  .block-node em {
+    color: var(--muted);
+  }
+  .graph .react-flow__edge-path {
+    stroke: var(--muted);
+  }
+
+  textarea.code {
+    white-space: pre;
+    resize: vertical;
+    max-height: none;
+  }
+
+  /* Many views: scroll sideways on narrow screens instead of wrapping. */
+  .segmented.tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .skeleton {
+    height: 4.25rem;
+    border-bottom: 1px solid var(--line);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes sweep {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Theme change: the new theme opens as a circle from the toggle. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: reveal 520ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+@keyframes reveal {
+  from {
+    clip-path: circle(0 at var(--x, 100%) var(--y, 0));
+  }
+  to {
+    clip-path: circle(150vmax at var(--x, 100%) var(--y, 0));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::details-content,
+  ::before,
+  ::after,
+  ::view-transition-new(root) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
