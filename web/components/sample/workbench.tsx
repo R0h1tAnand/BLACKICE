@@ -7,6 +7,7 @@ import { formatBytes, formatDate, level } from "@/lib/format";
 import type { Sample } from "@/lib/types";
 
 import { Attack } from "./attack";
+import { Behaviour } from "./behaviour";
 import { Code } from "./code";
 import { Findings } from "./findings";
 import { Overview } from "./overview";
@@ -14,13 +15,14 @@ import { Rules } from "./rules";
 import { Strings } from "./strings";
 import { Structure } from "./structure";
 
-const TABS = ["overview", "findings", "structure", "code", "strings", "attack", "rules"] as const;
+const TABS = ["overview", "findings", "structure", "code", "behaviour", "strings", "attack", "rules"] as const;
 export type Tab = (typeof TABS)[number];
 const LABELS: Record<Tab, string> = {
   overview: "Overview",
   findings: "Findings",
   structure: "Structure",
   code: "Code",
+  behaviour: "Behaviour",
   strings: "Strings",
   attack: "ATT&CK",
   rules: "Rules",
@@ -32,6 +34,10 @@ export type Open = (tab: Tab, address?: number) => void;
 function subscribe(change: () => void) {
   window.addEventListener("hashchange", change);
   return () => window.removeEventListener("hashchange", change);
+}
+
+function show(tab: Tab) {
+  window.location.hash = tab;
 }
 
 export function Workbench({ sample }: { sample: Sample }) {
@@ -46,10 +52,7 @@ export function Workbench({ sample }: { sample: Sample }) {
 
   const open: Open = (next, target) => {
     if (target !== undefined) setAddress(target);
-    const apply = () => {
-      window.location.hash = next;
-    };
-    apply();
+    show(next);
   };
 
   return (
@@ -116,6 +119,7 @@ export function Workbench({ sample }: { sample: Sample }) {
         {tab === "findings" && <Findings sample={sample} open={open} />}
         {tab === "structure" && <Structure pe={pe} />}
         {tab === "code" && <Code sample={sample} selected={address} onSelect={setAddress} />}
+        {tab === "behaviour" && <Behaviour sha256={summary.sha256} />}
         {tab === "strings" && <Strings sha256={summary.sha256} total={sample.string_count} />}
         {tab === "attack" && <Attack sample={sample} />}
         {tab === "rules" && <Rules sha256={summary.sha256} />}
