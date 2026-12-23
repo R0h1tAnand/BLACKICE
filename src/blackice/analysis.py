@@ -12,6 +12,9 @@ from blackice import iocs as ioc_module
 from blackice import pe as pe_module
 from blackice import strings as string_module
 from blackice.code import CodeInfo
+from blackice.dynamic import behaviour as behaviour_module
+from blackice.dynamic.correlate import correlate
+from blackice.dynamic.events import Event
 from blackice.ghidra import run as ghidra
 from blackice.model import Finding, Severity
 
@@ -37,6 +40,7 @@ class Analysis(BaseModel):
     findings: list[Finding] = []
     iocs: list[ioc_module.IOC] = []
     stages: list[Stage] = []
+    behaviour: behaviour_module.Behaviour | None = None
 
     @property
     def score(self) -> int:
@@ -98,4 +102,19 @@ def analyze(
 
     result.iocs = ioc_module.extract(result.strings)
     result.findings = ordered(result.findings)
+    return result
+
+
+def observe(result: Analysis, events: list[Event]) -> Analysis:
+    """Attach runtime events, replacing any earlier run, and correlate them with the file."""
+    observed = behaviour_module.scope(events, result.name, result.pe.sha256)
+    static = [f for f in result.findings if f.source not in {"dynamic", "correlation"}]
+    static_iocs = [i for i in result.iocs if i.origin == "static"]
+    runtime = behaviour_module.findings(observed)
+    runtime_iocs = behaviour_module.indicators(observed)
+    result.behaviour = observed
+    result.iocs = static_iocs + runtime_iocs
+    result.findings = ordered(
+        static + runtime + correlate(static, runtime, static_iocs, runtime_iocs)
+    )
     return result

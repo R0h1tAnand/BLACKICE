@@ -1,6 +1,7 @@
 """Local HTTP API for the dashboard. It has no login and listens on 127.0.0.1 only."""
 
 import hashlib
+import tempfile
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +16,8 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from blackice import bindiff, pe
-from blackice.analysis import Analysis, Options, analyze
+from blackice.analysis import Analysis, Options, analyze, observe
+from blackice.dynamic import behaviour, events
 from blackice.intel import attack, report, sigma, similarity, stix, yara
 from blackice.store import Store, Summary, summarise
 
@@ -200,6 +202,48 @@ def markdown_report(sha256: str) -> Response:
         report.markdown(a),
         headers={"content-disposition": f'attachment; filename="{a.pe.sha256[:12]}.md"'},
     )
+
+
+@app.post("/api/samples/{sha256}/events")
+def add_events(sha256: str, file: UploadFile) -> dict[str, int]:
+    """Attach an event log collected in an analysis guest."""
+    a = _analysis(sha256)
+    data = file.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Files over 100 MB are not accepted")
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "events"
+        path.write_bytes(data)
+        try:
+            found = events.load(path)
+        except ValueError as error:
+            raise HTTPException(415, str(error)) from error
+    observe(a, found)
+    store().save(a)
+    return {"events": len(a.behaviour.events) if a.behaviour else 0}
+
+
+@app.get("/api/samples/{sha256}/behaviour")
+def behaviour_view(sha256: str, limit: int = 2000) -> dict[str, Any] | None:
+    a = _analysis(sha256)
+    if not a.behaviour:
+        return None
+    return {
+        "scoped": a.behaviour.scoped,
+        "total": len(a.behaviour.events),
+        "processes": a.behaviour.processes,
+        "events": [
+            {
+                "record": e.record,
+                "time": e.time,
+                "kind": e.kind,
+                "pid": e.pid,
+                "image": e.image,
+                "detail": behaviour.describe(e),
+            }
+            for e in sorted(a.behaviour.events, key=lambda e: e.time)[: min(max(limit, 1), 5000)]
+        ],
+    }
 
 
 @app.get("/api/compare")

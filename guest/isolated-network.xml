@@ -1,0 +1,10 @@
+<!-- No <forward> element: guests can reach each other and the host, nothing else. -->
+<network>
+  <name>blackice-isolated</name>
+  <bridge name="virbr-bice" stp="on" delay="0"/>
+  <ip address="10.66.0.1" netmask="255.255.255.0">
+    <dhcp>
+      <range start="10.66.0.10" end="10.66.0.50"/>
+    </dhcp>
+  </ip>
+</network>

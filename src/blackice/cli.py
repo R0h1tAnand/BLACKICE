@@ -9,7 +9,9 @@ import typer
 
 from blackice import bindiff, paths
 from blackice import setup as setup_module
-from blackice.analysis import Analysis, Options, analyze
+from blackice.analysis import Analysis, Options, analyze, observe
+from blackice.dynamic import events as event_module
+from blackice.dynamic.sandbox import Sandbox, SandboxError
 from blackice.intel import report as report_module
 from blackice.intel import sigma, similarity, stix, yara
 from blackice.pe import NotPE
@@ -179,3 +181,47 @@ def diff(old: str, new: str) -> None:
     for label, names in (("added", result.added), ("removed", result.removed)):
         for name in names:
             typer.echo(f"{label}  {name}")
+
+
+def _observe(result: Analysis, path: Path) -> None:
+    try:
+        events = event_module.load(path)
+    except ValueError as error:
+        raise _fail(str(error)) from error
+    observe(result, events)
+    Store().save(result)
+    assert result.behaviour
+    if not result.behaviour.scoped:
+        _say("The sample's process was not found in the log; showing every event.")
+    typer.echo(f"{len(result.behaviour.events)} events attributed")
+    for finding in result.findings:
+        if finding.source in {"dynamic", "correlation"}:
+            typer.echo(f"  {finding.severity.value:<6} {finding.title}")
+
+
+@app.command("events")
+def events_command(sample: str, log: File) -> None:
+    """Attach a .evtx, .xml or .jsonl event log to a sample and correlate."""
+    _observe(_load(sample), log)
+
+
+@app.command()
+def detonate(
+    sample: str,
+    domain: Annotated[str, typer.Option(help="libvirt guest name")],
+    token: Annotated[str, typer.Option(envvar="BLACKICE_AGENT_TOKEN")],
+    snapshot: str = "clean",
+    guest_ip: str = "10.66.0.10",
+    host_ip: str = "10.66.0.1",
+    seconds: int = 120,
+) -> None:
+    """Run a sample in an isolated VM, collect telemetry and roll the VM back."""
+    result = _load(sample)
+    path = Store().sample_path(result.pe.sha256)
+    output = paths.home() / "runs" / result.pe.sha256
+    try:
+        sandbox = Sandbox(domain, snapshot, guest_ip, host_ip, token)
+        log = sandbox.run(path, result.name, output, seconds, _say)
+    except (SandboxError, OSError) as error:
+        raise _fail(str(error)) from error
+    _observe(result, log)
