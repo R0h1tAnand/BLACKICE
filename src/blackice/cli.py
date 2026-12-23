@@ -14,7 +14,9 @@ from blackice.dynamic import events as event_module
 from blackice.dynamic.sandbox import Sandbox, SandboxError
 from blackice.intel import report as report_module
 from blackice.intel import sigma, similarity, stix, yara
+from blackice.model import Finding
 from blackice.pe import NotPE
+from blackice.research import driver, fuzz, source, surface
 from blackice.store import Store, summarise
 
 app = typer.Typer(no_args_is_help=True, help="Evidence-first Windows binary analysis.")
@@ -225,3 +227,54 @@ def detonate(
     except (SandboxError, OSError) as error:
         raise _fail(str(error)) from error
     _observe(result, log)
+
+
+def _show(findings: list[Finding]) -> None:
+    if not findings:
+        typer.echo("Nothing found.")
+    for finding in findings:
+        typer.echo(f"{finding.severity.value:<6} {finding.title}")
+        for evidence in finding.evidence[:8]:
+            typer.echo(f"         {evidence.location}  {evidence.excerpt}")
+
+
+@app.command()
+def ioctl(sample: str) -> None:
+    """I/O control codes a driver or program compares against."""
+    result = _load(sample)
+    data = Store().sample_path(result.pe.sha256).read_bytes()
+    for item in driver.ioctls(data, result.code):
+        typer.echo(
+            f"{item.code:#010x}  device {item.device:#x}  function {item.function:#x}  "
+            f"METHOD_{item.method}  FILE_{item.access}_ACCESS  at {item.address:#x}"
+        )
+
+
+@app.command()
+def audit(path: Annotated[Path, typer.Argument(exists=True)]) -> None:
+    """Memory-safety review of C and C++ source."""
+    _show(source.audit(path))
+
+
+@app.command()
+def services(export: File) -> None:
+    """Audit a `reg export` of the Services key for unsafe service setups."""
+    _show(surface.service_findings(export))
+
+
+@app.command("fuzz")
+def fuzz_command(
+    target: File,
+    seeds: Annotated[Path | None, typer.Option(help="Folder of starting inputs.")] = None,
+    seconds: int = 60,
+    out: Path = Path("crashes"),
+) -> None:
+    """Fuzz your own natively built test program through standard input."""
+    inputs = [p.read_bytes() for p in seeds.iterdir() if p.is_file()] if seeds else None
+    try:
+        result = fuzz.fuzz(target, out, inputs, seconds, say=_say)
+    except (ValueError, OSError) as error:
+        raise _fail(str(error)) from error
+    typer.echo(f"{result.executions} runs in {result.seconds}s, {len(result.crashes)} unique")
+    for crash in result.crashes:
+        typer.echo(f"  {crash.signature}  {crash.size:>4} bytes  {crash.reason}")

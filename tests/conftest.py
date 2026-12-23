@@ -21,3 +21,20 @@ def build(tmp: Path, source: str, *flags: str, output: str = "") -> Path:
 @pytest.fixture(scope="session")
 def injector(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build(tmp_path_factory.mktemp("bin"), "injector_shape.c", "-O1", "-s", "-ladvapi32")
+
+
+@pytest.fixture(scope="session")
+def driver(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return build(
+        tmp_path_factory.mktemp("drv"),
+        "test_driver.c",
+        "-O1",
+        "-shared",
+        "-nostdlib",
+        "-Wl,--subsystem,native",
+        "-Wl,-e,DriverEntry",
+        "-I/usr/x86_64-w64-mingw32/include/ddk",
+        "-I/usr/share/mingw-w64/include/ddk",
+        "-lntoskrnl",
+        output="test_driver.sys",
+    )

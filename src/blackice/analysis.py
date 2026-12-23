@@ -17,6 +17,7 @@ from blackice.dynamic.correlate import correlate
 from blackice.dynamic.events import Event
 from blackice.ghidra import run as ghidra
 from blackice.model import Finding, Severity
+from blackice.research import driver, surface
 
 
 class Stage(BaseModel):
@@ -100,6 +101,8 @@ def analyze(
     stage("capa", options.capa, run_capa)
     stage("Ghidra", options.ghidra, run_ghidra)
 
+    result.findings += driver.findings(info, data, result.strings, result.code)
+    result.findings += surface.binary_findings(info, result.strings)
     result.iocs = ioc_module.extract(result.strings)
     result.findings = ordered(result.findings)
     return result
