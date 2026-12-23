@@ -36,3 +36,12 @@ def test_rejects_other_files_and_origins(client: TestClient) -> None:
     reply = client.delete("/api/samples/" + "0" * 64, headers={"origin": "https://evil.example"})
     assert reply.status_code == 403
     assert client.get("/api/samples", headers={"host": "evil.example"}).status_code == 400
+
+
+def test_research_endpoints(client: TestClient) -> None:
+    code = b"void f(char *a) { char b[4]; strcpy(b, a); }"
+    found = client.post("/api/research/source", files=[("files", ("x.c", code))]).json()
+    assert found[0]["evidence"][0]["location"] == "x.c:1"
+    export = b'[HKEY\\Services\\A]\n"ImagePath"="C:\\\\Program Files\\\\a b\\\\s.exe"\n'
+    reply = client.post("/api/research/services", files={"file": ("s.reg", export)})
+    assert reply.json()[0]["id"] == "service.unquoted.A"

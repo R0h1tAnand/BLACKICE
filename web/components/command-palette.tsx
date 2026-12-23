@@ -10,6 +10,7 @@ type Command = { label: string; hint: string; href: string };
 const PAGES: Command[] = [
   { label: "Analyse a file", hint: "Page", href: "/" },
   { label: "Compare two samples", hint: "Page", href: "/compare" },
+  { label: "Review source or services", hint: "Page", href: "/research" },
 ];
 
 export function CommandPalette() {

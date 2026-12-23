@@ -110,6 +110,14 @@ export type Sample = {
   techniques: Technique[];
   functions: FunctionRow[];
   string_count: number;
+  ioctls: {
+    code: number;
+    device: number;
+    function: number;
+    method: string;
+    access: string;
+    address: number;
+  }[];
 };
 export type Comparison = {
   old: Summary;

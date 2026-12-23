@@ -43,6 +43,40 @@ export function Overview({ sample, open }: { sample: Sample; open: Open }) {
           Show all {findings.length} findings
         </button>
 
+        {sample.ioctls.length > 0 && (
+          <>
+            <h2 className="group-title">I/O control codes</h2>
+            <table className="matrix">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Function</th>
+                  <th>Method</th>
+                  <th>Access</th>
+                  <th>Compared at</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sample.ioctls.map((c) => (
+                  <tr key={c.code}>
+                    <td className="mono">{hex(c.code)}</td>
+                    <td data-label="Function" className="mono">
+                      {hex(c.function)}
+                    </td>
+                    <td data-label="Method" className={c.method === "NEITHER" ? "miss" : ""}>
+                      {c.method}
+                    </td>
+                    <td data-label="Access">{c.access}</td>
+                    <td data-label="At" className="mono text-muted">
+                      {hex(c.address)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+
         <h2 className="group-title">Indicators</h2>
         {iocs.length === 0 ? (
           <p className="text-muted mt-3">No indicators were found in the strings.</p>

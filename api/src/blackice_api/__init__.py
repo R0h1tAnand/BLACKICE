@@ -19,6 +19,8 @@ from blackice import bindiff, pe
 from blackice.analysis import Analysis, Options, analyze, observe
 from blackice.dynamic import behaviour, events
 from blackice.intel import attack, report, sigma, similarity, stix, yara
+from blackice.model import Finding
+from blackice.research import driver, source, surface
 from blackice.store import Store, Summary, summarise
 
 MAX_UPLOAD = 100 * 1024 * 1024
@@ -134,6 +136,9 @@ def sample(sha256: str) -> dict[str, Any]:
         if a.code
         else [],
         "string_count": len(a.strings),
+        "ioctls": driver.ioctls(store().sample_path(a.pe.sha256).read_bytes(), a.code)
+        if a.pe.kind == "Driver"
+        else [],
     }
 
 
@@ -244,6 +249,31 @@ def behaviour_view(sha256: str, limit: int = 2000) -> dict[str, Any] | None:
             for e in sorted(a.behaviour.events, key=lambda e: e.time)[: min(max(limit, 1), 5000)]
         ],
     }
+
+
+def _read(file: UploadFile, limit: int = 20 * 1024 * 1024) -> bytes:
+    data = file.file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, "That file is too large")
+    return data
+
+
+@app.post("/api/research/source")
+def review_source(files: list[UploadFile]) -> list[Finding]:
+    out: list[Finding] = []
+    for file in files[:200]:
+        name = Path((file.filename or "source.c").replace("\\", "/")).name
+        if Path(name).suffix.lower() in source.SUFFIXES:
+            out += source.audit_text(_read(file).decode("utf-8", "replace"), name)
+    return sorted(out, key=lambda f: (-f.severity.rank, f.id))
+
+
+@app.post("/api/research/services")
+def review_services(file: UploadFile) -> list[Finding]:
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "services.reg"
+        path.write_bytes(_read(file))
+        return surface.service_findings(path)
 
 
 @app.get("/api/compare")
