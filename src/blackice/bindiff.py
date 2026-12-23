@@ -29,7 +29,7 @@ class Diff(BaseModel):
 
 
 # Calls whose appearance in a new build usually means a check was added.
-CHECKS = (
+CHECKS = (  # noqa: SIM905
     "probeforread probeforwrite ntstatus seaccesscheck impersonate revert checkmembership "
     "strncpy strncat strcpy_s memcpy_s snprintf rtlstringcb rtlulongadd rtlsizetmult "
     "exgetpreviousmode mmisaddressvalid getfinalpathnamebyhandle"
