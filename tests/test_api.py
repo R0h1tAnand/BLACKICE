@@ -1,0 +1,38 @@
+import time
+from pathlib import Path
+
+import pytest
+from blackice_api import app
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("BLACKICE_HOME", str(tmp_path))
+    return TestClient(app)
+
+
+def test_upload_to_report(client: TestClient, injector: Path) -> None:
+    flags = {"ghidra": False, "capa": False, "floss": False}
+    reply = client.post(
+        "/api/samples", params=flags, files={"file": ("..\\..\\evil.exe", injector.read_bytes())}
+    )
+    assert reply.status_code == 202 and reply.json()["name"] == "evil.exe"
+    for _ in range(200):
+        job = client.get(f"/api/jobs/{reply.json()['id']}").json()
+        if job["done"]:
+            break
+        time.sleep(0.05)
+    assert job["done"] and not job["error"]
+    sha = job["sha256"]
+    assert client.get(f"/api/samples/{sha}").json()["summary"]["high"] >= 1
+    assert "rule blackice_" in client.get(f"/api/samples/{sha}/yara").text
+    assert client.get(f"/api/samples/{sha}/report").status_code == 200
+    assert client.delete(f"/api/samples/{sha}").status_code == 204
+
+
+def test_rejects_other_files_and_origins(client: TestClient) -> None:
+    assert client.post("/api/samples", files={"file": ("a.txt", b"hello")}).status_code == 415
+    reply = client.delete("/api/samples/" + "0" * 64, headers={"origin": "https://evil.example"})
+    assert reply.status_code == 403
+    assert client.get("/api/samples", headers={"host": "evil.example"}).status_code == 400
