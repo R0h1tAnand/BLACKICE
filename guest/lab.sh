@@ -23,8 +23,38 @@ fi
 
 umask 077
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/cd" "$home" "$folder"
+cache=$home/cache
+mkdir -p "$work/cd" "$cache" "$folder"
+folder=$(cd "$folder" && pwd)
+iso=$(realpath "$iso")
+
+# Never leave the password on disk, or a half-built disk behind.
+cleanup() {
+  rm -rf "$work"
+  if ! virsh dominfo "$name" >/dev/null 2>&1; then
+    rm -f "$folder/blackice-setup.iso"
+    [[ -z ${created:-} ]] || rm -f "$folder/$name.qcow2"
+  elif [[ -f $folder/blackice-setup.iso ]]; then
+    echo "Note: $folder/blackice-setup.iso holds the guest password. Delete it once the VM is removed." >&2
+  fi
+}
+trap cleanup EXIT
+
+# libvirt runs guests as its own user, which needs to pass through every folder on the way.
+allow_traverse() {
+  local dir=$1
+  while [[ $dir != / ]]; do
+    if ! getfacl -pe "$dir" 2>/dev/null | grep -qE '^(user:libvirt-qemu:..x|other::..x)'; then
+      echo "Allowing libvirt-qemu to pass through $dir (undo: setfacl -x u:libvirt-qemu '$dir')"
+      if [[ -O $dir ]]; then
+        setfacl -m u:libvirt-qemu:x "$dir"
+      else
+        sudo setfacl -m u:libvirt-qemu:x "$dir"
+      fi
+    fi
+    dir=$(dirname "$dir")
+  done
+}
 
 read -rsp "Choose an Administrator password for the guest (12+ characters, mixed): " password
 echo
@@ -97,15 +127,24 @@ if [[ -n ${LAB_DRY_RUN:-} ]]; then
   exit 0
 fi
 
-echo "Downloading Python and Sysmon"
-curl -fsSL -o "$work/python.zip" https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip
-curl -fsSL -o "$work/sysmon.zip" https://download.sysinternals.com/files/Sysmon.zip
-unzip -q "$work/python.zip" -d "$work/cd/python"
+allow_traverse "$folder"
+allow_traverse "$(dirname "$iso")"
+
+# Downloads are kept, so a second attempt does not fetch them again.
+fetch() {
+  unzip -tq "$cache/$1" >/dev/null 2>&1 && return
+  echo "Downloading $1"
+  curl -fL --progress-bar -o "$cache/$1.part" "$2"
+  mv "$cache/$1.part" "$cache/$1"
+}
+fetch python.zip https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip
+fetch sysmon.zip https://download.sysinternals.com/files/Sysmon.zip
+unzip -q "$cache/python.zip" -d "$work/cd/python"
 # Unpack everything: the capitalisation of names in this archive is not fixed.
-unzip -qo "$work/sysmon.zip" -d "$work/cd"
+unzip -qo "$cache/sysmon.zip" -d "$work/cd"
 if [[ -z $(find "$work/cd" -maxdepth 1 -iname sysmon64.exe) ]]; then
   echo "Sysmon64.exe is not in the download. The archive holds:" >&2
-  unzip -Z1 "$work/sysmon.zip" >&2
+  unzip -Z1 "$cache/sysmon.zip" >&2
   exit 1
 fi
 cp "$here"/{setup.ps1,blackice_agent.py,sysmon.xml} "$work/cd/"
@@ -115,7 +154,9 @@ virsh net-info blackice-isolated >/dev/null 2>&1 || virsh net-define "$here/isol
 virsh net-list --name | grep -qx blackice-isolated || virsh net-start blackice-isolated
 
 # BIOS boot, SATA and e1000e need no extra drivers and allow live snapshots.
+[[ ! -e $folder/$name.qcow2 ]] || { echo "$folder/$name.qcow2 already exists; move it first." >&2; exit 1; }
 qemu-img create -q -f qcow2 "$folder/$name.qcow2" 40G
+created=1
 virt-install --connect qemu:///system --name "$name" --osinfo win2k22 --memory 4096 --vcpus 4 \
   --import --boot hd,cdrom \
   --disk "path=$folder/$name.qcow2,bus=sata" \
