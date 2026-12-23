@@ -5,37 +5,25 @@ verified end to end against a real guest; please report what breaks.
 
 ## libvirt guest
 
-1. Create the isolated network. It has no `<forward>` element, so nothing leaves the host.
+`guest/lab.sh` builds the guest from a Windows Server 2022 evaluation ISO: the isolated network,
+an unattended install, Python, Sysmon, the agent and a `clean` snapshot. It needs `virt-install`,
+`xorriso`, `curl`, `unzip` and about 25 GB free.
 
-   ```bash
-   virsh -c qemu:///system net-define guest/isolated-network.xml
-   ```
+```bash
+guest/lab.sh /path/to/SERVER_EVAL_x64FRE_en-us.iso /path/to/vm-folder
+```
 
-   ```bash
-   virsh -c qemu:///system net-start blackice-isolated
-   ```
+It asks you for a guest password, writes the agent token to `~/.local/share/blackice/lab.env`,
+and uses `sudo` once to redirect the guest's DNS and HTTP to the simulator. After a host reboot,
+run `sudo guest/redirect.sh` again.
 
-2. Install Windows in a VM. Once it is set up, give it only a NIC on `blackice-isolated`, with no
-   shared folders or passed-through devices, and assign it `10.66.0.10`.
-3. In the guest, install Python 3.12, copy the `guest` folder and `Sysmon64.exe` from
-   [Sysinternals](https://learn.microsoft.com/sysinternals/downloads/sysmon), then run as
-   Administrator:
-
-   ```powershell
-   .\setup.ps1 -Token <long random value>
-   ```
-
-4. With the VM running and the agent started, take a snapshot named `clean`.
-5. On the host:
-
-   ```bash
-   BLACKICE_AGENT_TOKEN=<same value> uv run blackice detonate sample.exe --domain <vm name>
-   ```
+```bash
+set -a; . ~/.local/share/blackice/lab.env; set +a; uv run blackice detonate sample.exe --domain blackice-win --dns-port 5353 --http-port 8080
+```
 
 `detonate` checks the isolation, reverts to `clean`, answers DNS and HTTP with simulated
-services, runs the sample, collects events, reverts again and correlates. Binding ports 53 and
-80 needs privileges, for example `sudo setcap cap_net_bind_service=+ep` on the Python
-interpreter. Service requests are logged to `runs/<sha256>/services.jsonl`.
+services, runs the sample, collects events, reverts again and correlates. Service requests are
+logged to `runs/<sha256>/services.jsonl`.
 
 For packet capture, run `tcpdump -i virbr-bice -w run.pcap` on the host during the run.
 

@@ -216,6 +216,8 @@ def detonate(
     guest_ip: str = "10.66.0.10",
     host_ip: str = "10.66.0.1",
     seconds: int = 120,
+    dns_port: Annotated[int, typer.Option(help="Simulator port; redirect 53 here.")] = 53,
+    http_port: Annotated[int, typer.Option(help="Simulator port; redirect 80 here.")] = 80,
 ) -> None:
     """Run a sample in an isolated VM, collect telemetry and roll the VM back."""
     result = _load(sample)
@@ -223,7 +225,7 @@ def detonate(
     output = paths.home() / "runs" / result.pe.sha256
     try:
         sandbox = Sandbox(domain, snapshot, guest_ip, host_ip, token)
-        log = sandbox.run(path, result.name, output, seconds, _say)
+        log = sandbox.run(path, result.name, output, seconds, _say, dns_port, http_port)
     except (SandboxError, OSError) as error:
         raise _fail(str(error)) from error
     _observe(result, log)

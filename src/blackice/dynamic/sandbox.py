@@ -95,6 +95,8 @@ class Sandbox:
         output: Path,
         duration: int = 120,
         say: Callable[[str], None] = lambda _: None,
+        dns_port: int = 53,
+        http_port: int = 80,
     ) -> Path:
         """Detonate and return the event file. The guest is reverted afterwards, always."""
         self.check()
@@ -105,7 +107,8 @@ class Sandbox:
             # The snapshot may carry different devices from the current definition.
             self.check()
             self._wait()
-            with Simulator(self.host, output / "services.jsonl"):
+            log = output / "services.jsonl"
+            with Simulator(self.host, log, dns_port, http_port):
                 say(f"Running {name} for {duration} seconds")
                 safe = "".join(c for c in name if c.isalnum() or c in "._-") or "sample.exe"
                 events = self._agent(
