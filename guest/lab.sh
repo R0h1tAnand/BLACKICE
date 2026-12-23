@@ -101,7 +101,13 @@ echo "Downloading Python and Sysmon"
 curl -fsSL -o "$work/python.zip" https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip
 curl -fsSL -o "$work/sysmon.zip" https://download.sysinternals.com/files/Sysmon.zip
 unzip -q "$work/python.zip" -d "$work/cd/python"
-unzip -q "$work/sysmon.zip" Sysmon64.exe -d "$work/cd"
+# Unpack everything: the capitalisation of names in this archive is not fixed.
+unzip -qo "$work/sysmon.zip" -d "$work/cd"
+if [[ -z $(find "$work/cd" -maxdepth 1 -iname sysmon64.exe) ]]; then
+  echo "Sysmon64.exe is not in the download. The archive holds:" >&2
+  unzip -Z1 "$work/sysmon.zip" >&2
+  exit 1
+fi
 cp "$here"/{setup.ps1,blackice_agent.py,sysmon.xml} "$work/cd/"
 xorrisofs -quiet -J -r -V BLACKICE -o "$folder/blackice-setup.iso" "$work/cd"
 
