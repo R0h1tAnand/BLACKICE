@@ -25,7 +25,7 @@ type Run = {
 };
 
 const base = (path: string) => path.split("\\").pop() || path;
-const words = (kind: string) => kind.replaceAll("_", " ");
+const words = (kind: string) => kind.replaceAll("_", " ").replace(/^(api|dns)\b/, (w) => w.toUpperCase());
 
 function Tree({
   processes,

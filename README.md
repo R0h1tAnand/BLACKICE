@@ -13,8 +13,8 @@ check: an address, a disassembly line, an event record or an extracted string.
 | PE structure | Headers, sections, entropy map, imports, exports, resources, TLS callbacks, overlay, mitigations, imphash |
 | Reverse engineering | Ghidra functions, cross references, control-flow graphs, decompilation, suspicious-function ranking, version diffing |
 | Capabilities | capa rules, FLOSS obfuscated strings, grouped Windows API behaviour |
-| Behaviour | Sysmon, Event Log and ETW import, process tree, timeline, correlation with static findings |
-| Intelligence | ATT&CK mapping, IOCs, YARA and Sigma generation, STIX 2.1, sample similarity, reports |
+| Behaviour | Sysmon, Event Log and ETW import, traced API calls tied to the function that made them, simulated DNS and HTTP, packet capture, process tree, timeline, correlation with static findings |
+| Intelligence | ATT&CK mapping, IOCs, YARA and Sigma generation, STIX 2.1, sample similarity, HTML and Markdown reports |
 | Windows research | Driver IOCTL inventory, service and pipe checks, C/C++ source review, fuzzing of your own test targets |
 
 ![Function ranking and decompilation](docs/images/code.png)
@@ -67,8 +67,9 @@ guest that has one. The API has no login and listens on 127.0.0.1 only.
 ## Status
 
 The static pipeline, research modules and dashboard are tested against programs built from
-`tests/samples`. The dynamic path is tested with synthetic event logs; the guest agent, libvirt
-orchestration and Windows Sandbox files have not yet been run against a real Windows guest.
+`tests/samples`. The API tracer is tested under Wine, and event import with synthetic logs. The
+guest agent, libvirt orchestration and Windows Sandbox files have not yet been run against a real
+Windows guest.
 
 ## License
 
