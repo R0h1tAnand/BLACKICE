@@ -1,8 +1,13 @@
+import importlib.util
+import os
+import shutil
 import socket
 import struct
+import subprocess
 from pathlib import Path
 
 import pytest
+from conftest import build
 
 from blackice.analysis import Options, analyze, observe
 from blackice.dynamic import events
@@ -101,3 +106,52 @@ def test_control_characters_do_not_lose_the_log(tmp_path: Path) -> None:
     path = tmp_path / "events.xml"
     path.write_text(sysmon(22, 1, ProcessId="1", QueryName="a&#x1;b\x02.test"))
     assert events.load(path)[0].get("QueryName") == "a\ufffdb\ufffd.test"
+
+
+GUEST = Path(__file__).parent.parent / "guest"
+
+
+def test_api_trace_reaches_findings(tmp_path: Path) -> None:
+    """Runs our own harmless program under the real tracer, in a throwaway Wine prefix."""
+    wine = shutil.which("wine")
+    if not wine:
+        pytest.skip("wine is not installed")
+    program = build(tmp_path, "api_calls.c", "-O1", "-s", "-ladvapi32")
+    build(tmp_path, str(GUEST / "tracer.c"), "-O2", "-municode", output="tracer.exe")
+    env = {
+        **os.environ,
+        "WINEPREFIX": str(tmp_path / "prefix"),
+        "WINEDEBUG": "-all",
+        "WINEDLLOVERRIDES": "mscoree,mshtml,winemenubuilder.exe=",
+        "DISPLAY": "",
+        "WAYLAND_DISPLAY": "",
+    }
+    subprocess.run(
+        [wine, "tracer.exe", "calls.jsonl", "60", program.name],
+        cwd=tmp_path,
+        env=env,
+        timeout=180,
+        check=True,
+    )
+    spec = importlib.util.spec_from_file_location("agent", GUEST / "blackice_agent.py")
+    assert spec and spec.loader
+    agent = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(agent)
+    assert agent.pe_kind(program.read_bytes()) == (0x8664, False)
+    log = tmp_path / "events.xml"
+    lines = (tmp_path / "calls.jsonl").read_text().splitlines()
+    log.write_text(f"<Events>{agent.api_events(lines)}</Events>")
+
+    found = events.load(log)
+    assert sum(e.get("Api") == "Sleep" for e in found) == 80  # four threads, none missed
+    root = found[0].pid
+    log.write_text(
+        sysmon(1, 1, ProcessId=str(root), Image="C:\\api_calls.exe")
+        + "".join([agent.api_events(lines)])
+    )
+    result = analyze(program, Options(ghidra=False, capa=False, floss=False))
+    observe(result, events.load(log))
+    write = next(f for f in result.findings if f.id == "run.api-remote-write")
+    assert "424c41434b494345" in write.evidence[0].excerpt
+    assert f"from {result.pe.image_base:#x}"[:10] in write.evidence[0].excerpt
+    assert any(f.id == "link.injection" for f in result.findings)

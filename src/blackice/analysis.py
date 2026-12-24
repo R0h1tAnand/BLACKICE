@@ -111,6 +111,7 @@ def analyze(
 def observe(result: Analysis, events: list[Event]) -> Analysis:
     """Attach runtime events, replacing any earlier run, and correlate them with the file."""
     observed = behaviour_module.scope(events, result.name, result.pe.sha256)
+    behaviour_module.locate_calls(observed, result.name, result.pe.image_base, result.code)
     static = [f for f in result.findings if f.source not in {"dynamic", "correlation"}]
     static_iocs = [i for i in result.iocs if i.origin == "static"]
     runtime = behaviour_module.findings(observed)

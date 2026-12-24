@@ -1,5 +1,5 @@
 <!-- Windows Sandbox: no network, read-only input, one writable output folder.
-     Put python (embeddable package), Sysmon64.exe, sysmon.xml, blackice_agent.py,
+     Put python (embeddable package), Sysmon64.exe, sysmon.xml, blackice_agent.py, tracer64.exe, tracer32.exe,
      run-sandbox.cmd and sample.exe in C:\blackice\in, then open this file. -->
 <Configuration>
   <Networking>Disable</Networking>

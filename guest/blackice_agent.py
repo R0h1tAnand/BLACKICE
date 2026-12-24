@@ -7,7 +7,9 @@ Standard library only. Start as Administrator:
 
 import argparse
 import hmac
+import json
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,6 +18,7 @@ from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from xml.sax.saxutils import escape, quoteattr
 
 CHANNELS = (
     "Microsoft-Windows-Sysmon/Operational",
@@ -26,6 +29,9 @@ CHANNELS = (
 # ETW providers captured for the length of the run.
 ETW = ("Microsoft-Windows-Kernel-Audit-API-Calls",)
 SESSION = "blackice"
+# Built from tracer.c, one per architecture. Without them the run has no API calls.
+TRACERS = {0x8664: "tracer64.exe", 0x14C: "tracer32.exe"}
+DLL = 0x2000
 
 
 def run(command: list[str]) -> str:
@@ -45,23 +51,73 @@ def collect(since: str, trace: Path) -> str:
     return f"<Events>{events}</Events>"
 
 
+def pe_kind(data: bytes) -> tuple[int, bool]:
+    """Machine type, and whether the file is a DLL."""
+    if data[:2] != b"MZ" or len(data) < 0x40:
+        return 0, False
+    header = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[header : header + 4] != b"PE\0\0" or len(data) < header + 24:
+        return 0, False
+    machine = struct.unpack_from("<H", data, header + 4)[0]
+    return machine, bool(struct.unpack_from("<H", data, header + 22)[0] & DLL)
+
+
+def api_events(lines: list[str]) -> str:
+    """Turn the tracer's JSON lines into event log XML, so one parser reads everything."""
+    out = []
+    for number, line in enumerate(lines, 1):
+        try:
+            call = json.loads(line)
+        except ValueError:  # the last line can be cut off
+            continue
+        fields = {
+            "UtcTime": call["time"],
+            "ProcessId": call["pid"],
+            "ThreadId": call["tid"],
+            "Image": call["image"],
+            "Api": call["api"],
+            "Arguments": ", ".join(f"{k}={v}" for k, v in call["arguments"].items()),
+            "Offset": call.get("offset", ""),
+            "TargetProcessId": call.get("target", ""),
+        }
+        data = "".join(
+            f"<Data Name={quoteattr(k)}>{escape(str(v))}</Data>" for k, v in fields.items()
+        )
+        out.append(
+            "<Event><System><Provider Name='BLACKICE-Trace'/><EventID>1</EventID>"
+            f"<EventRecordID>{number}</EventRecordID></System><EventData>{data}</EventData></Event>"
+        )
+    return "".join(out)
+
+
 def detonate(sample: Path, seconds: int) -> str:
     with tempfile.TemporaryDirectory() as directory:
-        trace = Path(directory) / "api.etl"
+        trace, calls = Path(directory) / "api.etl", Path(directory) / "calls.jsonl"
         run(["logman", "create", "trace", SESSION, "-ets", "-o", str(trace), "-p", ETW[0]])
         since = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
         process = None
         try:
+            machine, is_dll = pe_kind(sample.read_bytes())
             command = [str(sample)]
-            if sample.suffix.lower() == ".dll":
-                command = ["rundll32.exe", f"{sample},#1"]
+            if is_dll:
+                folder = "SysWOW64" if machine == 0x14C else "System32"
+                command = [f"C:\\Windows\\{folder}\\rundll32.exe", f"{sample},#1"]
+            tracer = Path(__file__).with_name(TRACERS.get(machine, "none"))
+            if tracer.is_file():
+                command = [str(tracer), str(calls), str(seconds), *command]
             process = subprocess.Popen(command, cwd=sample.parent)
             time.sleep(seconds)
+            if tracer.is_file():
+                process.wait(30)
         finally:
             run(["logman", "stop", SESSION, "-ets"])
             if process and process.poll() is None:
                 process.kill()
-        return collect(since, trace)
+        events = collect(since, trace)
+        if calls.is_file():
+            lines = calls.read_text(encoding="utf-8", errors="replace").splitlines()
+            events = events.removesuffix("</Events>") + api_events(lines) + "</Events>"
+        return events
 
 
 def serve(token: str, host: str, port: int) -> None:
@@ -91,7 +147,13 @@ def serve(token: str, host: str, port: int) -> None:
             data = self.rfile.read(int(self.headers["content-length"]))
             folder = Path(tempfile.mkdtemp(prefix="blackice-"))
             (folder / name).write_bytes(data)
-            self._send(detonate(folder / name, seconds).encode("utf-8"))
+            try:
+                events = detonate(folder / name, seconds)
+            except (OSError, subprocess.SubprocessError) as error:
+                print(error, file=sys.stderr)
+                self.send_error(500, "The sample could not be run")
+                return
+            self._send(events.encode("utf-8"))
 
     HTTPServer((host, port), Handler).serve_forever()
 

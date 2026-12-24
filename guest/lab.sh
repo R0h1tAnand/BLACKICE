@@ -16,6 +16,9 @@ name=blackice-win
 virsh() { command virsh -c qemu:///system "$@"; }
 
 [[ -f $iso ]] || { echo "No such ISO: $iso" >&2; exit 1; }
+for tool in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc virt-install xorrisofs unzip curl setfacl; do
+  command -v "$tool" >/dev/null || { echo "Missing: $tool" >&2; exit 1; }
+done
 if virsh dominfo "$name" >/dev/null 2>&1; then
   echo "A VM called $name already exists; remove it first." >&2
   exit 1
@@ -56,11 +59,17 @@ allow_traverse() {
   done
 }
 
-read -rsp "Choose an Administrator password for the guest (12+ characters, mixed): " password
-echo
-read -rsp "Repeat it: " again
-echo
-[[ $password == "$again" && ${#password} -ge 12 ]] || { echo "Passwords differ or are too short." >&2; exit 1; }
+while true; do
+  read -rsp "Choose an Administrator password for the guest (12+ characters, mixed): " password
+  echo
+  read -rsp "Repeat it: " again
+  echo
+  # Windows rejects weaker ones in the middle of the install, so check here.
+  if [[ $password != "$again" ]]; then echo "They differ. Try again."
+  elif [[ ${#password} -lt 12 || ! $password =~ [A-Z] || ! $password =~ [a-z] || ! $password =~ [0-9] ]]; then
+    echo "Use 12 or more characters with upper case, lower case and a digit."
+  else break; fi
+done
 token=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 
 xml=${password//&/\&amp;}
@@ -147,6 +156,8 @@ if [[ -z $(find "$work/cd" -maxdepth 1 -iname sysmon64.exe) ]]; then
   unzip -Z1 "$cache/sysmon.zip" >&2
   exit 1
 fi
+x86_64-w64-mingw32-gcc -O2 -s -municode "$here/tracer.c" -o "$work/cd/tracer64.exe"
+i686-w64-mingw32-gcc -O2 -s -municode "$here/tracer.c" -o "$work/cd/tracer32.exe"
 cp "$here"/{setup.ps1,blackice_agent.py,sysmon.xml} "$work/cd/"
 xorrisofs -quiet -J -r -V BLACKICE -o "$folder/blackice-setup.iso" "$work/cd"
 

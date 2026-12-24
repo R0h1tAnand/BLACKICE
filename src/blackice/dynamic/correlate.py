@@ -9,7 +9,15 @@ LINKS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...] = (
         "injection",
         "Process injection capability confirmed at run time",
         ("api.injection", "code.injection", "capa.inject"),
-        ("run.injection", "run.process-access", "run.thread-context", "run.tampering"),
+        (
+            "run.injection",
+            "run.process-access",
+            "run.thread-context",
+            "run.tampering",
+            "run.api-remote-write",
+            "run.api-remote-thread",
+            "run.api-hollowing",
+        ),
     ),
     (
         "process-access",
@@ -27,7 +35,7 @@ LINKS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...] = (
         "network",
         "Network capability confirmed by traffic",
         ("api.network", "api.download", "capa.reference HTTP", "capa.send", "capa.connect"),
-        ("run.network", "run.dns"),
+        ("run.network", "run.dns", "run.api-http", "run.api-download"),
     ),
     (
         "execution",

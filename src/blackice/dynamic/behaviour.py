@@ -1,9 +1,11 @@
 """Scope events to the sample's process tree and turn them into findings."""
 
 import re
+from collections.abc import Callable
 
 from pydantic import BaseModel
 
+from blackice.code import CodeInfo
 from blackice.dynamic.events import Event
 from blackice.iocs import IOC, scan
 from blackice.model import Evidence, EvidenceKind, Finding, Severity
@@ -24,16 +26,29 @@ class Behaviour(BaseModel):
     scoped: bool
 
 
+def guest_name(name: str) -> str:
+    """The file name a sample gets inside the guest."""
+    return "".join(c for c in name if c.isalnum() or c in "._-") or "sample.exe"
+
+
+def _base(path: str) -> str:
+    return path.rsplit("\\", 1)[-1].lower()
+
+
 def _key(guid: str, pid: int) -> str:
     return guid or str(pid)
 
 
 def scope(events: list[Event], name: str, sha256: str) -> Behaviour:
+    names = {name.lower(), guest_name(name).lower()}
     creations = [e for e in events if e.kind == "process_create"]
 
     def is_sample(e: Event) -> bool:
-        base = e.image.rsplit("\\", 1)[-1].lower()
-        return sha256.upper() in e.get("Hashes").upper() or base == name.lower()
+        if sha256.upper() in e.get("Hashes").upper() or _base(e.image) in names:
+            return True
+        # A DLL runs inside rundll32.
+        command = e.get("CommandLine").lower()
+        return _base(e.image) == "rundll32.exe" and any(n in command for n in names)
 
     tree: set[str] = set()
     processes: dict[str, Process] = {}
@@ -65,8 +80,31 @@ def scope(events: list[Event], name: str, sha256: str) -> Behaviour:
     return Behaviour(events=kept, processes=list(processes.values()), scoped=True)
 
 
+def locate_calls(behaviour: Behaviour, name: str, image_base: int, code: CodeInfo | None) -> None:
+    """Name the sample's function behind each traced API call, from its return address."""
+    names = {name.lower(), guest_name(name).lower()}
+    functions = code.functions if code else []
+    for e in behaviour.events:
+        if e.kind != "api_call" or not e.get("Offset") or _base(e.image) not in names:
+            continue
+        address = image_base + int(e.get("Offset"))
+        e.data["Address"] = f"{address:#x}"
+        for f in functions:
+            if any(b.start <= address <= b.end for b in f.blocks) or (
+                f.address <= address < f.address + f.size
+            ):
+                e.data["Function"] = f.name
+                break
+
+
+def _call(e: Event) -> str:
+    where = " in ".join(v for v in (e.get("Address"), e.get("Function")) if v)
+    return f"{e.get('Api')}({e.get('Arguments')}){f' from {where}' if where else ''}"
+
+
 def _describe(e: Event) -> str:
     detail = {
+        "api_call": _call(e),
         "process_create": e.get("CommandLine") or e.image,
         "network_connect": f"{e.get('DestinationIp')}:{e.get('DestinationPort')} "
         f"{e.get('DestinationHostname')}".strip(),
@@ -92,6 +130,30 @@ LOLBINS = re.compile(
     re.I,
 )
 
+
+def _called(*names: str, remote: bool = False, argument: str = "") -> Callable[[Event], object]:
+    """Match traced calls. `remote` wants another process as the target."""
+
+    def matches(e: Event) -> bool:
+        return (
+            e.kind == "api_call"
+            and e.get("Api") in names
+            and (not remote or bool(e.get("TargetProcessId")))
+            and bool(re.search(argument, e.get("Arguments")))
+        )
+
+    return matches
+
+
+NETWORK_CALLS = (
+    "Internet",
+    "Http",
+    "WinHttp",
+    "URLDownload",
+    "getaddrinfo",
+    "GetAddrInfo",
+    "gethost",
+)
 
 # key, title, severity, ATT&CK, predicate
 RULES = (
@@ -203,6 +265,75 @@ RULES = (
         ("T1057",),
         lambda e: e.kind == "api_open_process",
     ),
+    (
+        "api-remote-write",
+        "Memory of another process written",
+        Severity.MEDIUM,
+        ("T1055",),
+        _called("WriteProcessMemory", remote=True),
+    ),
+    (
+        "api-remote-thread",
+        "Thread started in another process",
+        Severity.HIGH,
+        ("T1055",),
+        _called("CreateRemoteThread", "CreateRemoteThreadEx", "NtCreateThreadEx", remote=True),
+    ),
+    (
+        "api-hollowing",
+        "Image unmapped from another process",
+        Severity.HIGH,
+        ("T1055.012",),
+        _called("NtUnmapViewOfSection", remote=True),
+    ),
+    (
+        "api-executable-memory",
+        "Memory made writable and executable",
+        Severity.LOW,
+        ("T1027.002",),
+        _called("VirtualProtect", "VirtualProtectEx", "VirtualAllocEx", argument=r"protect=0x40\b"),
+    ),
+    (
+        "api-hook",
+        "Keyboard or mouse hook installed",
+        Severity.MEDIUM,
+        ("T1056.001",),
+        _called("SetWindowsHookExA", "SetWindowsHookExW", argument=r"^hook=(?:2|7|13|14)\b"),
+    ),
+    (
+        "api-download",
+        "File downloaded from a URL",
+        Severity.MEDIUM,
+        ("T1105",),
+        _called("URLDownloadToFileA", "URLDownloadToFileW"),
+    ),
+    (
+        "api-http",
+        "HTTP request prepared",
+        Severity.LOW,
+        ("T1071.001",),
+        _called(
+            "InternetOpenUrlA",
+            "InternetOpenUrlW",
+            "HttpOpenRequestA",
+            "HttpOpenRequestW",
+            "WinHttpOpenRequest",
+        ),
+    ),
+    (
+        "api-secrets",
+        "Stored secrets decrypted",
+        Severity.MEDIUM,
+        ("T1555",),
+        _called("CryptUnprotectData"),
+    ),
+    (
+        "api-debugger-check",
+        "Checked for a debugger",
+        Severity.LOW,
+        ("T1622",),
+        _called("IsDebuggerPresent", "CheckRemoteDebuggerPresent"),
+    ),
 )
 
 
@@ -249,6 +380,8 @@ def indicators(behaviour: Behaviour) -> list[IOC]:
             pairs.append(("path", e.get("TargetFilename")))
         elif e.kind in {"process_create", "script_block"}:
             pairs += list(scan(e.get("CommandLine", "ScriptBlockText")))
+        elif e.kind == "api_call" and e.get("Api").startswith(NETWORK_CALLS):
+            pairs += [p for p in scan(e.get("Arguments")) if p[0] in {"url", "domain"}]
         for kind, value in pairs:
             if value:
                 found.setdefault(

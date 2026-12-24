@@ -12,7 +12,9 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import quote
 
+from blackice.dynamic.behaviour import guest_name
 from blackice.dynamic.capture import Capture, bridge
 from blackice.dynamic.netsim import Simulator
 
@@ -123,9 +125,10 @@ class Sandbox:
                 if capture.problem:
                     say(f"No packet capture: {capture.problem}")
                 say(f"Running {name} for {duration} seconds")
-                safe = "".join(c for c in name if c.isalnum() or c in "._-") or "sample.exe"
                 events = self._agent(
-                    f"/run?name={safe}&seconds={duration}", sample.read_bytes(), duration + 300
+                    f"/run?name={quote(guest_name(name))}&seconds={duration}",
+                    sample.read_bytes(),
+                    duration + 300,
                 )
         finally:
             say("Reverting the guest")

@@ -45,6 +45,8 @@ OTHER = {
     ("Microsoft-Windows-Security-Auditing", 4698): "task_create",
     ("Service Control Manager", 7045): "service_install",
     ("Microsoft-Windows-PowerShell", 4104): "script_block",
+    # The guest's API tracer, guest/tracer.c.
+    ("BLACKICE-Trace", 1): "api_call",
     # ETW: records the call itself, which Sysmon does not.
     ("Microsoft-Windows-Kernel-Audit-API-Calls", 2): "api_terminate_process",
     ("Microsoft-Windows-Kernel-Audit-API-Calls", 4): "api_set_thread_context",

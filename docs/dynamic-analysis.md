@@ -7,7 +7,7 @@ verified end to end against a real guest; please report what breaks.
 
 `guest/lab.sh` builds the guest from a Windows Server 2022 evaluation ISO: the isolated network,
 an unattended install, Python, Sysmon, the agent and a `clean` snapshot. It needs `virt-install`,
-`xorriso`, `curl`, `unzip` and about 25 GB free.
+`xorriso`, `curl`, `unzip`, `setfacl`, the mingw-w64 compilers for x86-64 and i686, and about 25 GB free.
 
 ```bash
 guest/lab.sh /path/to/SERVER_EVAL_x64FRE_en-us.iso /path/to/vm-folder
@@ -43,3 +43,14 @@ uv run blackice events sample.exe events.xml
 Sysmon (process, network, DNS, registry, file, pipe, driver, remote thread and process access),
 Security, System and PowerShell event logs, and the ETW `Kernel-Audit-API-Calls` provider for
 `OpenProcess`, `OpenThread`, `SetThreadContext` and `TerminateProcess` calls.
+
+### API calls
+
+`guest/tracer.c` runs the sample as a debugger would and logs about 80 calls used for injection,
+persistence, networking, downloads, secrets and evasion, with their arguments. Each call carries
+its return address, so BLACKICE names the function in the sample that made it. It follows child
+processes of the same architecture and leaves out calls made by Windows' own DLLs.
+
+It has limits. A sample can detect breakpoints or timing, direct system calls bypass it, and
+children of the other architecture are not traced. To run without it, delete
+`C:\blackice\tracer64.exe` and `tracer32.exe` in the guest and retake the snapshot.
