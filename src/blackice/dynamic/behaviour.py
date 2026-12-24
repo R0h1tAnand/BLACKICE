@@ -41,6 +41,9 @@ def _key(guid: str, pid: int) -> str:
 
 def scope(events: list[Event], name: str, sha256: str) -> Behaviour:
     names = {name.lower(), guest_name(name).lower()}
+    # Sysmon and the Security log both report a new process. Sysmon says more, so it wins.
+    known = {e.pid for e in events if e.kind == "process_create" and e.guid}
+    events = [e for e in events if e.kind != "process_create" or e.guid or e.pid not in known]
     creations = [e for e in events if e.kind == "process_create"]
 
     def is_sample(e: Event) -> bool:
@@ -260,10 +263,10 @@ RULES = (
     ),
     (
         "open-process",
-        "OpenProcess observed through ETW",
+        "Another process opened, seen through ETW",
         Severity.LOW,
         ("T1057",),
-        lambda e: e.kind == "api_open_process",
+        lambda e: e.kind == "api_open_process" and e.get("TargetProcessId") != str(e.pid),
     ),
     (
         "api-remote-write",
@@ -346,8 +349,16 @@ def _access(event: Event) -> int:
 
 def findings(behaviour: Behaviour) -> list[Finding]:
     out = []
+    children = {(p.parent, p.key) for p in behaviour.processes if p.parent}
+    # Starting a process opens it with full access, so that alone says nothing.
+    events = [
+        e
+        for e in behaviour.events
+        if e.kind != "process_access"
+        or (e.guid, e.get("TargetProcessGUID", "TargetProcessGuid")) not in children
+    ]
     for key, title, severity, attack, matches in RULES:
-        hits = [e for e in behaviour.events if matches(e)]
+        hits = [e for e in events if matches(e)]
         if hits:
             out.append(
                 Finding(

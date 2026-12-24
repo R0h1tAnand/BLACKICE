@@ -11,6 +11,7 @@ from conftest import build
 
 from blackice.analysis import Options, analyze, observe
 from blackice.dynamic import events
+from blackice.dynamic.behaviour import findings, scope
 from blackice.dynamic.capture import Capture, bridge
 from blackice.dynamic.netsim import Simulator, dns_reply
 from blackice.dynamic.sandbox import isolation_problems
@@ -155,3 +156,41 @@ def test_api_trace_reaches_findings(tmp_path: Path) -> None:
     assert "424c41434b494345" in write.evidence[0].excerpt
     assert f"from {result.pe.image_base:#x}"[:10] in write.evidence[0].excerpt
     assert any(f.id == "link.injection" for f in result.findings)
+
+
+def test_a_creator_is_not_mistaken_for_the_sample(tmp_path: Path) -> None:
+    """Shapes taken from a real Windows Server 2022 run: the agent's tracer starts the sample."""
+    security = (
+        "<Event><System><Provider Name='Microsoft-Windows-Security-Auditing'/>"
+        "<EventID>4688</EventID></System><EventData><Data Name='NewProcessId'>0x9a8</Data>"
+        "<Data Name='ProcessId'>0xf14</Data>"
+        "<Data Name='NewProcessName'>C:\\t\\s.exe</Data></EventData></Event>"
+    )
+    context = (
+        "<Event><System><Provider Name='Microsoft-Windows-Kernel-Audit-API-Calls'/>"
+        "<EventID>4</EventID><TimeCreated SystemTime='2026-12-25T00:37:56.233746700-08:00'/>"
+        "<Execution ProcessID='3860'/></System></Event>"
+    )
+    opened = {"TargetProcessGUID": "c", "TargetImage": "cmd.exe", "GrantedAccess": "0x1fffff"}
+    path = tmp_path / "events.xml"
+    path.write_text(security + context)
+    created, changed = events.load(path)
+    assert (created.pid, created.get("ParentProcessId")) == (2472, "3860")
+    assert changed.time == "2026-12-25 08:37:56.233746"
+    assert (
+        events._event_time("2026-12-25 08:45:24.923", "2026-12-24T19:15:41.6Z")[:13]
+        == "2026-12-24 19"
+    )
+    assert len(scope([created, changed], "s.exe", "").events) == 1
+
+    path.write_text(
+        security
+        + context
+        + sysmon(1, 1, ProcessGuid="s", ProcessId="2472", Image="C:\\t\\s.exe")
+        + sysmon(1, 2, ProcessGuid="c", ProcessId="9", Image="cmd.exe", ParentProcessGuid="s")
+        + sysmon(10, 3, SourceProcessGUID="s", SourceProcessId="2472", **opened)
+    )
+    behaviour = scope(events.load(path), "s.exe", "")
+    assert [p.pid for p in behaviour.processes] == [2472, 9]
+    # Opening the child it just started is not a finding, and neither is the tracer's work.
+    assert not {"run.process-access", "run.thread-context"} & {f.id for f in findings(behaviour)}

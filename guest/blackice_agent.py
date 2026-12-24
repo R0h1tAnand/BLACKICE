@@ -6,6 +6,7 @@ Standard library only. Start as Administrator:
 """
 
 import argparse
+import ctypes
 import hmac
 import json
 import re
@@ -39,9 +40,27 @@ def run(command: list[str]) -> str:
     return done.stdout if done.returncode == 0 else ""
 
 
-def collect(since: str, trace: Path) -> str:
-    query = f"*[System[TimeCreated[@SystemTime>='{since}']]]"
-    events = "".join(run(["wevtutil", "qe", c, f"/q:{query}", "/f:xml"]) for c in CHANNELS)
+def set_clock(epoch: float) -> None:
+    """A reverted guest resumes at the time of its snapshot, so take the host's time."""
+    now = datetime.fromtimestamp(epoch, UTC)
+    fields = (now.year, now.month, now.isoweekday() % 7, now.day)
+    fields += (now.hour, now.minute, now.second, now.microsecond // 1000)
+    if not ctypes.windll.kernel32.SetSystemTime(struct.pack("<8H", *fields)):
+        print("The clock could not be set", file=sys.stderr)
+
+
+def last_record(channel: str) -> int:
+    newest = run(["wevtutil", "qe", channel, "/c:1", "/rd:true", "/f:xml"])
+    found = re.search(r"<EventRecordID>(\d+)<", newest)
+    return int(found[1]) if found else 0
+
+
+def collect(before: dict[str, int], trace: Path) -> str:
+    """Everything logged since `before`. Record numbers, unlike times, survive a clock change."""
+    events = "".join(
+        run(["wevtutil", "qe", c, f"/q:*[System[EventRecordID>{n}]]", "/f:xml"])
+        for c, n in before.items()
+    )
     if trace.is_file():
         rendered = trace.with_suffix(".xml")
         run(["tracerpt", str(trace), "-o", str(rendered), "-of", "XML", "-y"])
@@ -94,7 +113,7 @@ def detonate(sample: Path, seconds: int) -> str:
     with tempfile.TemporaryDirectory() as directory:
         trace, calls = Path(directory) / "api.etl", Path(directory) / "calls.jsonl"
         run(["logman", "create", "trace", SESSION, "-ets", "-o", str(trace), "-p", ETW[0]])
-        since = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        before = {c: last_record(c) for c in CHANNELS}
         process = None
         try:
             machine, is_dll = pe_kind(sample.read_bytes())
@@ -113,7 +132,7 @@ def detonate(sample: Path, seconds: int) -> str:
             run(["logman", "stop", SESSION, "-ets"])
             if process and process.poll() is None:
                 process.kill()
-        events = collect(since, trace)
+        events = collect(before, trace)
         if calls.is_file():
             lines = calls.read_text(encoding="utf-8", errors="replace").splitlines()
             events = events.removesuffix("</Events>") + api_events(lines) + "</Events>"
@@ -144,6 +163,8 @@ def serve(token: str, host: str, port: int) -> None:
             query = parse_qs(urlsplit(self.path).query)
             name = Path(query.get("name", ["sample.exe"])[0]).name
             seconds = min(int(query.get("seconds", ["120"])[0]), 900)
+            if "time" in query:
+                set_clock(float(query["time"][0]))
             data = self.rfile.read(int(self.headers["content-length"]))
             folder = Path(tempfile.mkdtemp(prefix="blackice-"))
             (folder / name).write_bytes(data)

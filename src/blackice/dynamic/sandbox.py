@@ -126,9 +126,15 @@ class Sandbox:
                     say(f"No packet capture: {capture.problem}")
                 say(f"Running {name} for {duration} seconds")
                 events = self._agent(
-                    f"/run?name={quote(guest_name(name))}&seconds={duration}",
+                    f"/run?name={quote(guest_name(name))}&seconds={duration}"
+                    f"&time={time.time():.3f}",
                     sample.read_bytes(),
                     duration + 300,
+                )
+            if not log.exists():
+                say(
+                    "The simulator received no requests. If this sample uses the network, "
+                    "run guest/redirect.sh with sudo and try again."
                 )
         finally:
             say("Reverting the guest")

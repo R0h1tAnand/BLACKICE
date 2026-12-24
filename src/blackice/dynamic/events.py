@@ -4,6 +4,7 @@ import json
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -79,8 +80,25 @@ def _number(value: str) -> int:
 
 
 def _time(value: str) -> str:
-    """Sysmon writes a space and no zone, the event log a T and a Z. Both are UTC."""
+    """Sysmon writes a space and no zone, the event log a T and a Z, tracerpt a local offset."""
+    if re.search(r"[+-]\d\d:\d\d$", value):
+        # tracerpt writes nine decimals, datetime reads at most six.
+        try:
+            local = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", value))
+        except ValueError:
+            return value
+        return local.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")
     return value.replace("T", " ").rstrip("Z")
+
+
+def _event_time(claimed: str, logged: str) -> str:
+    """When it happened. Sysmon's DNS clock can be hours off, so check it against the log."""
+    claimed, logged = _time(claimed), _time(logged)
+    try:
+        drift = datetime.fromisoformat(claimed[:19]) - datetime.fromisoformat(logged[:19])
+    except ValueError:
+        return claimed or logged
+    return logged if abs(drift.total_seconds()) > 60 else claimed
 
 
 def _local(tag: str) -> str:
@@ -107,21 +125,28 @@ def from_xml(element: ET.Element, index: int = 0) -> Event | None:
     kind = kind or OTHER.get((provider, number))
     if not kind:
         return None
+    if "NewProcessId" in data:
+        # Event 4688 is about the new process; its ProcessId field is the creator.
+        data["ParentProcessId"] = str(_number(data.get("ProcessId", "")))
+        data["ProcessId"] = str(_number(data["NewProcessId"]))
     execution = system.get("Execution")
     record = system.get("EventRecordID")
     created = system.get("TimeCreated")
-    pid = data.get("ProcessId") or data.get("SourceProcessId") or data.get("NewProcessId", "")
+    pid = data.get("ProcessId") or data.get("SourceProcessId", "")
     if not pid and execution is not None:
         pid = execution.get("ProcessID", "")
     return Event(
         record=f"{provider.removeprefix('Microsoft-Windows-')}/{number}/"
         f"{record.text if record is not None else index}",
-        time=_time(
-            data.get("UtcTime") or (created.get("SystemTime", "") if created is not None else "")
+        time=_event_time(
+            data.get("UtcTime", ""),
+            created.get("SystemTime", "") if created is not None else "",
         ),
         kind=kind,
         pid=_number(pid),
-        guid=data.get("ProcessGuid") or data.get("SourceProcessGuid", ""),
+        guid=data.get("ProcessGuid")
+        or data.get("SourceProcessGuid")
+        or data.get("SourceProcessGUID", ""),
         image=data.get("Image") or data.get("SourceImage") or data.get("NewProcessName", ""),
         data=data,
     )
