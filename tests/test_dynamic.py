@@ -6,6 +6,7 @@ import pytest
 
 from blackice.analysis import Options, analyze, observe
 from blackice.dynamic import events
+from blackice.dynamic.capture import Capture, bridge
 from blackice.dynamic.netsim import Simulator, dns_reply
 from blackice.dynamic.sandbox import isolation_problems
 
@@ -88,3 +89,15 @@ def test_fake_dns_resolves_everything_to_us(tmp_path: Path) -> None:
             client.sendto(_query("a.test"), ("127.0.0.1", port))
             assert client.recv(512).endswith(socket.inet_aton("127.0.0.1"))
     assert "a.test" in (tmp_path / "log").read_text()
+
+
+def test_capture_problems_do_not_stop_a_run(tmp_path: Path) -> None:
+    assert bridge("<network><bridge name='virbr-x'/></network>") == "virbr-x"
+    with Capture(bridge("<network/>"), tmp_path / "a.pcapng") as capture:
+        assert capture.problem
+
+
+def test_control_characters_do_not_lose_the_log(tmp_path: Path) -> None:
+    path = tmp_path / "events.xml"
+    path.write_text(sysmon(22, 1, ProcessId="1", QueryName="a&#x1;b\x02.test"))
+    assert events.load(path)[0].get("QueryName") == "a\ufffdb\ufffd.test"

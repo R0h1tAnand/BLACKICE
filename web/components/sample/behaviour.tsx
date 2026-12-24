@@ -14,7 +14,15 @@ type Entry = {
   image: string;
   detail: string;
 };
-type Run = { scoped: boolean; total: number; processes: Process[]; events: Entry[] };
+type Request = { time: string; service: string; request: string; body: string };
+type Run = {
+  scoped: boolean;
+  total: number;
+  processes: Process[];
+  events: Entry[];
+  requests: Request[];
+  capture: boolean;
+};
 
 const base = (path: string) => path.split("\\").pop() || path;
 const words = (kind: string) => kind.replaceAll("_", " ");
@@ -152,6 +160,11 @@ export function Behaviour({ sha256 }: { sha256: string }) {
             ? " from the sample's process tree."
             : ". The sample's process was not found, so nothing is filtered out."}
         </p>
+        {run.capture && (
+          <a className="btn" href={`/api/samples/${sha256}/capture`} download>
+            Download packet capture
+          </a>
+        )}
         {picker}
       </div>
 
@@ -160,6 +173,38 @@ export function Behaviour({ sha256 }: { sha256: string }) {
         <Tree processes={run.processes} parent="" seen={new Set()} />
       ) : (
         <p className="text-muted">The log has no process creation events.</p>
+      )}
+
+      {run.requests.length > 0 && (
+        <>
+          <h2 className="group-title mb-1">Simulated services</h2>
+          <p className="text-muted mb-3">
+            Every request the guest made during the run. Windows makes some of its own.
+          </p>
+          <table className="matrix">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Service</th>
+                <th>Request</th>
+              </tr>
+            </thead>
+            <tbody>
+              {run.requests.map((r, i) => (
+                <tr key={i}>
+                  <td className="mono text-muted">{r.time.replace("T", " ").slice(0, 23)}</td>
+                  <td data-label="Service" className="uppercase">
+                    {r.service}
+                  </td>
+                  <td className="mono">
+                    {r.request}
+                    {r.body && <span className="text-muted block">{r.body}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
 
       <h2 className="group-title mb-3">Timeline</h2>

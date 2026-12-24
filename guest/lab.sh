@@ -165,7 +165,12 @@ virt-install --connect qemu:///system --name "$name" --osinfo win2k22 --memory 4
   --network network=blackice-isolated,model=e1000e,mac=52:54:00:b1:ce:01 \
   --graphics spice,clipboard.copypaste=no,filetransfer.enable=no --noautoconsole
 
-printf 'BLACKICE_AGENT_TOKEN=%s\n' "$token" > "$home/lab.env"
+cat > "$home/lab.env" <<ENV
+BLACKICE_AGENT_TOKEN=$token
+BLACKICE_DOMAIN=$name
+BLACKICE_DNS_PORT=10053
+BLACKICE_HTTP_PORT=10080
+ENV
 
 echo "Installing Windows. This usually takes 20 to 40 minutes; watch it in virt-manager."
 for _ in $(seq 360); do

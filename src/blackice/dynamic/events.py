@@ -1,6 +1,7 @@
 """One event shape for Sysmon, Windows Event Logs, ETW and the guest agent."""
 
 import json
+import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -8,6 +9,12 @@ from pathlib import Path
 from pydantic import BaseModel
 
 MAX_EVENTS = 100_000
+# Samples put control characters in names and arguments; XML 1.0 forbids them, even escaped.
+ILLEGAL = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]"
+    r"|&#(?:x0*(?:[0-8bcef]|1[0-9a-f]|d[89a-f]..|fff[ef])|0*(?:[0-8]|1[124-9]|2\d|3[01]));",
+    re.I,
+)
 
 SYSMON = {
     1: "process_create",
@@ -69,6 +76,11 @@ def _number(value: str) -> int:
         return 0
 
 
+def _time(value: str) -> str:
+    """Sysmon writes a space and no zone, the event log a T and a Z. Both are UTC."""
+    return value.replace("T", " ").rstrip("Z")
+
+
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
@@ -102,7 +114,9 @@ def from_xml(element: ET.Element, index: int = 0) -> Event | None:
     return Event(
         record=f"{provider.removeprefix('Microsoft-Windows-')}/{number}/"
         f"{record.text if record is not None else index}",
-        time=data.get("UtcTime") or (created.get("SystemTime", "") if created is not None else ""),
+        time=_time(
+            data.get("UtcTime") or (created.get("SystemTime", "") if created is not None else "")
+        ),
         kind=kind,
         pid=_number(pid),
         guid=data.get("ProcessGuid") or data.get("SourceProcessGuid", ""),
@@ -115,7 +129,7 @@ def _xml_events(text: str) -> Iterator[Event]:
     # Exports are either one <Events> document or <Event> elements back to back.
     if "<!DOCTYPE" in text or "<!ENTITY" in text:
         raise ValueError("XML with a DTD is not accepted")
-    text = text.lstrip("\ufeff")
+    text = ILLEGAL.sub("\ufffd", text.lstrip("\ufeff"))
     while text.startswith("<?xml"):
         text = text.split("?>", 1)[1].lstrip()
     if not text.startswith("<Events"):

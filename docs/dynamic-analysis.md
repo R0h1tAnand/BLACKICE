@@ -18,14 +18,16 @@ and uses `sudo` once to redirect the guest's DNS and HTTP to the simulator. Afte
 run `sudo guest/redirect.sh` again.
 
 ```bash
-set -a; . ~/.local/share/blackice/lab.env; set +a; uv run blackice detonate sample.exe --domain blackice-win --dns-port 5353 --http-port 8080
+set -a; . ~/.local/share/blackice/lab.env; set +a; uv run blackice detonate sample.exe
 ```
 
 `detonate` checks the isolation, reverts to `clean`, answers DNS and HTTP with simulated
-services, runs the sample, collects events, reverts again and correlates. Service requests are
-logged to `runs/<sha256>/services.jsonl`.
+services, records packets, runs the sample, collects events, reverts again and correlates.
+Everything from the run is in `~/.local/share/blackice/runs/<sha256>`: `events.xml`,
+`services.jsonl` (requests to the simulated services) and `capture.pcapng`.
 
-For packet capture, run `tcpdump -i virbr-bice -w run.pcap` on the host during the run.
+Packet capture uses `dumpcap`, which your user may run after joining the `wireshark` group.
+Without it the run continues and says that nothing was captured.
 
 ## Windows Sandbox
 

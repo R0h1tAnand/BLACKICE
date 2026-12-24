@@ -2,6 +2,7 @@
 
 import json
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -81,6 +82,12 @@ class Store:
             raise ValueError("not a SHA-256")
         return self.samples / f"{sha256}.sample"
 
+    def run_path(self, sha256: str) -> Path:
+        """Folder of the last detonation: events, simulated service log and packet capture."""
+        if not SHA256.fullmatch(sha256):
+            raise ValueError("not a SHA-256")
+        return self.root / "runs" / sha256
+
     def save(self, analysis: Analysis) -> None:
         with Session(self.engine) as session:
             session.merge(
@@ -117,4 +124,5 @@ class Store:
             session.delete(row)
             session.commit()
         target.unlink(missing_ok=True)
+        shutil.rmtree(self.run_path(sha256), ignore_errors=True)
         return True

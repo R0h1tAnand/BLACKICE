@@ -8,8 +8,8 @@ delete table inet blackice
 table inet blackice {
   chain prerouting {
     type nat hook prerouting priority dstnat; policy accept;
-    iifname "virbr-bice" udp dport 53 redirect to :5353
-    iifname "virbr-bice" tcp dport 80 redirect to :8080
+    iifname "virbr-bice" udp dport 53 redirect to :10053
+    iifname "virbr-bice" tcp dport 80 redirect to :10080
   }
 }
 NFT

@@ -1,6 +1,8 @@
 """Local HTTP API for the dashboard. It has no login and listens on 127.0.0.1 only."""
 
 import hashlib
+import itertools
+import json
 import tempfile
 import threading
 import uuid
@@ -12,7 +14,7 @@ from urllib.parse import urlsplit
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from blackice import bindiff, pe
@@ -234,7 +236,10 @@ def behaviour_view(sha256: str, limit: int = 2000) -> dict[str, Any] | None:
     a = _analysis(sha256)
     if not a.behaviour:
         return None
+    run = store().run_path(a.pe.sha256)
     return {
+        "requests": _requests(run / "services.jsonl"),
+        "capture": (run / "capture.pcapng").is_file(),
         "scoped": a.behaviour.scoped,
         "total": len(a.behaviour.events),
         "processes": a.behaviour.processes,
@@ -250,6 +255,26 @@ def behaviour_view(sha256: str, limit: int = 2000) -> dict[str, Any] | None:
             for e in sorted(a.behaviour.events, key=lambda e: e.time)[: min(max(limit, 1), 5000)]
         ],
     }
+
+
+def _requests(path: Path, limit: int = 1000) -> list[dict[str, str]]:
+    """What the simulated DNS and HTTP services were asked for during the last run."""
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8") as lines:
+        rows = [json.loads(line) for line in itertools.islice(lines, limit)]
+    return [{k: str(r.get(k, "")) for k in ("time", "service", "request", "body")} for r in rows]
+
+
+@app.get("/api/samples/{sha256}/capture")
+def packet_capture(sha256: str) -> FileResponse:
+    a = _analysis(sha256)
+    path = store().run_path(a.pe.sha256) / "capture.pcapng"
+    if not path.is_file():
+        raise HTTPException(404, "No packet capture for this sample")
+    return FileResponse(
+        path, media_type="application/x-pcapng", filename=f"{a.pe.sha256[:12]}.pcapng"
+    )
 
 
 def _read(file: UploadFile, limit: int = 20 * 1024 * 1024) -> bytes:

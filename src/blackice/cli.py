@@ -80,7 +80,7 @@ def doctor() -> None:
         "capa rules": paths.capa_rules().is_dir(),
         "ATT&CK data": paths.attack_data().is_file(),
         "libvirt (virsh)": bool(shutil.which("virsh")),
-        "tcpdump": bool(shutil.which("tcpdump")),
+        "dumpcap": bool(shutil.which("dumpcap")),
     }
     for name, ok in checks.items():
         typer.echo(f"{'ok     ' if ok else 'missing'}  {name}")
@@ -216,19 +216,23 @@ def events_command(sample: str, log: File) -> None:
 @app.command()
 def detonate(
     sample: str,
-    domain: Annotated[str, typer.Option(help="libvirt guest name")],
+    domain: Annotated[str, typer.Option(envvar="BLACKICE_DOMAIN", help="libvirt guest name")],
     token: Annotated[str, typer.Option(envvar="BLACKICE_AGENT_TOKEN")],
     snapshot: str = "clean",
     guest_ip: str = "10.66.0.10",
     host_ip: str = "10.66.0.1",
     seconds: int = 120,
-    dns_port: Annotated[int, typer.Option(help="Simulator port; redirect 53 here.")] = 53,
-    http_port: Annotated[int, typer.Option(help="Simulator port; redirect 80 here.")] = 80,
+    dns_port: Annotated[
+        int, typer.Option(envvar="BLACKICE_DNS_PORT", help="Simulator port for DNS.")
+    ] = 53,
+    http_port: Annotated[
+        int, typer.Option(envvar="BLACKICE_HTTP_PORT", help="Simulator port for HTTP.")
+    ] = 80,
 ) -> None:
     """Run a sample in an isolated VM, collect telemetry and roll the VM back."""
     result = _load(sample)
     path = Store().sample_path(result.pe.sha256)
-    output = paths.home() / "runs" / result.pe.sha256
+    output = Store().run_path(result.pe.sha256)
     try:
         sandbox = Sandbox(domain, snapshot, guest_ip, host_ip, token)
         log = sandbox.run(path, result.name, output, seconds, _say, dns_port, http_port)

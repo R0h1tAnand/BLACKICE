@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from pathlib import Path
 
+from blackice.dynamic.capture import Capture, bridge
 from blackice.dynamic.netsim import Simulator
 
 URI = "qemu:///system"
@@ -67,6 +68,11 @@ class Sandbox:
         if problems:
             raise SandboxError("guest is not isolated: " + "; ".join(problems))
 
+    def _bridge(self) -> str:
+        source = ET.fromstring(_virsh("dumpxml", self.domain)).find("./devices/interface/source")
+        name = source.get("network") if source is not None else None
+        return bridge(_virsh("net-dumpxml", name)) if name else ""
+
     def _agent(self, path: str, data: bytes | None = None, timeout: int = 30) -> bytes:
         request = urllib.request.Request(
             f"http://{self.guest}:8777{path}",
@@ -107,8 +113,15 @@ class Sandbox:
             # The snapshot may carry different devices from the current definition.
             self.check()
             self._wait()
-            log = output / "services.jsonl"
-            with Simulator(self.host, log, dns_port, http_port):
+            log, packets = output / "services.jsonl", output / "capture.pcapng"
+            for old in (log, packets):
+                old.unlink(missing_ok=True)
+            with (
+                Simulator(self.host, log, dns_port, http_port),
+                Capture(self._bridge(), packets) as capture,
+            ):
+                if capture.problem:
+                    say(f"No packet capture: {capture.problem}")
                 say(f"Running {name} for {duration} seconds")
                 safe = "".join(c for c in name if c.isalnum() or c in "._-") or "sample.exe"
                 events = self._agent(

@@ -1,3 +1,4 @@
+import os
 import time
 from pathlib import Path
 
@@ -29,7 +30,15 @@ def test_upload_to_report(client: TestClient, injector: Path) -> None:
     assert "rule blackice_" in client.get(f"/api/samples/{sha}/yara").text
     assert client.get(f"/api/samples/{sha}/report").text.startswith("<!doctype html>")
     assert client.get(f"/api/samples/{sha}/report?format=md").text.startswith("# Analysis")
+
+    run = Path(os.environ["BLACKICE_HOME"]) / "runs" / sha
+    assert client.get(f"/api/samples/{sha}/capture").status_code == 404
+    run.mkdir(parents=True)
+    (run / "capture.pcapng").write_bytes(b"packets")
+    assert client.get(f"/api/samples/{sha}/capture").content == b"packets"
+
     assert client.delete(f"/api/samples/{sha}").status_code == 204
+    assert not run.exists()
 
 
 def test_rejects_other_files_and_origins(client: TestClient) -> None:
