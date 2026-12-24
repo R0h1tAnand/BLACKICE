@@ -136,6 +136,10 @@ if [[ -n ${LAB_DRY_RUN:-} ]]; then
   exit 0
 fi
 
+# Ask for everything now, so the install can run unattended.
+echo "Next, sudo needs your own Linux password: to redirect the guest's DNS and HTTP to the"
+echo "simulator until the next reboot, and to let libvirt reach the VM folder."
+sudo "$here/redirect.sh"
 allow_traverse "$folder"
 allow_traverse "$(dirname "$iso")"
 
@@ -200,6 +204,4 @@ done
 rm -f "$folder/blackice-setup.iso"
 virsh snapshot-create-as "$name" clean
 
-echo "Redirecting guest DNS and HTTP to the simulator (needs sudo, lasts until reboot)"
-sudo "$here/redirect.sh"
 echo "Ready. The agent token is in $home/lab.env"
