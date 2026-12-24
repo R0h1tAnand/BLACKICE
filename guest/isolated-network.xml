@@ -1,13 +1,14 @@
 <!-- No <forward> element: guests can reach each other and the host, nothing else.
-     DNS is off so the BLACKICE simulator can answer every name. -->
+     DNS is off so the BLACKICE simulator can answer every name.
+     One address, because the guest must always be at 10.66.0.10. A <host> reservation is
+     not enough: where libvirt writes that file for root only, dnsmasq cannot read it. -->
 <network xmlns:dnsmasq="http://libvirt.org/schemas/network/dnsmasq/1.0">
   <name>blackice-isolated</name>
   <bridge name="virbr-bice" stp="on" delay="0"/>
   <dns enable="no"/>
   <ip address="10.66.0.1" netmask="255.255.255.0">
     <dhcp>
-      <range start="10.66.0.20" end="10.66.0.50"/>
-      <host mac="52:54:00:b1:ce:01" ip="10.66.0.10"/>
+      <range start="10.66.0.10" end="10.66.0.10"/>
     </dhcp>
   </ip>
   <dnsmasq:options>

@@ -16,6 +16,10 @@ auditpol /set /subcategory:"Process Creation" /success:enable | Out-Null
 # and has no route off the host.
 Set-MpPreference -DisableRealtimeMonitoring $true
 
+# Windows' own telemetry would show up next to the sample's requests.
+Stop-Service DiagTrack -Force
+Set-Service DiagTrack -StartupType Disabled
+
 $action = New-ScheduledTaskAction -Execute C:\blackice\python\python.exe `
     -Argument "C:\blackice\blackice_agent.py serve --token $Token"
 $trigger = New-ScheduledTaskTrigger -AtLogOn
