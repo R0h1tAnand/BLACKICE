@@ -40,6 +40,9 @@ def test_stix_bundle_holds_the_indicators(result: Analysis) -> None:
 
 def test_report_and_store(result: Analysis, tmp_path: Path) -> None:
     assert result.pe.sha256 in report.markdown(result)
+    hostile = result.model_copy(update={"name": "<script>alert(1)</script>.exe"})
+    page = report.html(hostile)
+    assert result.pe.sha256 in page and "<script" not in page
     store = Store(tmp_path)
     store.save(result)
     assert store.summaries()[0].high >= 1

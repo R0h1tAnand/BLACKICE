@@ -27,7 +27,8 @@ def test_upload_to_report(client: TestClient, injector: Path) -> None:
     sha = job["sha256"]
     assert client.get(f"/api/samples/{sha}").json()["summary"]["high"] >= 1
     assert "rule blackice_" in client.get(f"/api/samples/{sha}/yara").text
-    assert client.get(f"/api/samples/{sha}/report").status_code == 200
+    assert client.get(f"/api/samples/{sha}/report").text.startswith("<!doctype html>")
+    assert client.get(f"/api/samples/{sha}/report?format=md").text.startswith("# Analysis")
     assert client.delete(f"/api/samples/{sha}").status_code == 204
 
 

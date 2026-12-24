@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Analysis of {{ a.name }}</title>
+<style>
+:root { color-scheme: light dark; --bg: oklch(98.5% .004 245); --text: oklch(23% .02 245); --muted: oklch(47% .022 245);
+  --line: oklch(89% .012 245); --sunken: oklch(95.5% .008 245); --accent: oklch(43% .085 245); --high: oklch(49% .15 40); --medium: oklch(50% .11 75); }
+@media (prefers-color-scheme: dark) { :root { --bg: oklch(17% .012 245); --text: oklch(93% .01 245); --muted: oklch(73% .02 245);
+  --line: oklch(31% .018 245); --sunken: oklch(25% .016 245); --accent: oklch(79% .11 245); --high: oklch(77% .12 50); --medium: oklch(82% .11 85); } }
+* { box-sizing: border-box; }
+body { margin: 0 auto; padding: 3rem 1.25rem 5rem; max-width: 62rem; background: var(--bg); color: var(--text);
+  font: 15px/1.55 "IBM Plex Sans", system-ui, sans-serif; }
+code, pre { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .875em; overflow-wrap: anywhere; }
+h1 { font-size: 1.75rem; line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+h2 { font-size: 1.125rem; margin: 3rem 0 .75rem; }
+h3 { font-size: 1rem; margin: 0; }
+p { margin: .25rem 0; }
+a { color: var(--accent); }
+nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: 1.25rem; }
+.muted { color: var(--muted); }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: .45rem 1rem .45rem 0; border-top: 1px solid var(--line); }
+th { font-weight: 600; white-space: nowrap; }
+.finding { border-top: 1px solid var(--line); padding: 1rem 0; break-inside: avoid; }
+.finding ul { list-style: none; margin: .5rem 0 0; padding: 0; }
+.finding li { padding: .15rem 0; }
+.level { font-weight: 600; text-transform: capitalize; }
+.high { color: var(--high); } .medium { color: var(--medium); } .low, .info { color: var(--muted); }
+pre { background: var(--sunken); padding: 1rem; border-radius: .5rem; white-space: pre-wrap; }
+summary { cursor: pointer; }
+.tree { list-style: none; padding: 0; margin: 0; }
+.tree li { border-top: 1px solid var(--line); padding: .45rem 0; }
+@media print { body { max-width: none; padding: 0; } nav { display: none; } }
+</style>
+</head>
+<body>
+<header>
+<h1>{{ a.name }}</h1>
+<p class="muted">{{ a.pe.kind }}, {{ a.pe.machine }}, {{ a.pe.size }} bytes. Analysed {{ a.created.strftime("%Y-%m-%d %H:%M UTC") }}.</p>
+<p>{{ counts.high }} high, {{ counts.medium }} medium and {{ counts.low }} low findings. Triage priority {{ a.score }} of 100; it orders work and is not a verdict.</p>
+<nav aria-label="Sections">
+<a href="#identity">Identity</a><a href="#findings">Findings</a>{% if a.behaviour %}<a href="#behaviour">Behaviour</a>{% endif %}
+<a href="#attack">ATT&amp;CK</a><a href="#indicators">Indicators</a><a href="#sections">Sections</a>{% if top %}<a href="#functions">Functions</a>{% endif %}
+</nav>
+</header>
+
+<h2 id="identity">Identity</h2>
+<div class="scroll"><table>
+<tr><th>SHA-256</th><td><code>{{ a.pe.sha256 }}</code></td></tr>
+<tr><th>MD5</th><td><code>{{ a.pe.md5 }}</code></td></tr>
+<tr><th>Imphash</th><td><code>{{ a.pe.imphash or "none" }}</code></td></tr>
+<tr><th>Subsystem</th><td>{{ a.pe.subsystem }}</td></tr>
+<tr><th>Compile time in header</th><td>{{ a.pe.timestamp }}</td></tr>
+<tr><th>Signature</th><td>{{ "Present, not verified" if a.pe.signed else "None" }}</td></tr>
+{% for s in a.stages %}<tr><th>{{ s.name }}</th><td>{{ "Completed" if s.ok else "Failed" }}{% if s.detail %}: {{ s.detail }}{% endif %}</td></tr>
+{% endfor %}</table></div>
+
+<h2 id="findings">Findings</h2>
+{% for f in a.findings %}<section class="finding">
+<h3>{{ f.title }}</h3>
+<p class="muted"><span class="level {{ f.severity.value }}">{{ f.severity.value }}</span>, from {{ f.source }}{% if f.attack %}, {{ f.attack | join(", ") }}{% endif %}</p>
+{% if f.description %}<p>{{ f.description }}</p>{% endif %}
+<ul>{% for e in f.evidence[:12] %}<li><code class="muted">{{ e.location }}</code> <code>{{ e.excerpt }}</code></li>{% endfor %}</ul>
+{% if f.evidence | length > 12 %}<p class="muted">{{ f.evidence | length - 12 }} more</p>{% endif %}
+</section>
+{% else %}<p>No findings.</p>
+{% endfor %}
+{% if a.behaviour %}<h2 id="behaviour">Behaviour</h2>
+<p class="muted">{{ a.behaviour.events | length }} events{{ " from the sample's process tree" if a.behaviour.scoped else "; the sample's process was not found, so the log is unfiltered" }}.</p>
+<ul class="tree">{% for p in a.behaviour.processes[:200] %}<li><code>{{ p.image }}</code> <span class="muted">pid {{ p.pid }}</span><br><code class="muted">{{ p.command_line }}</code></li>{% endfor %}</ul>
+{% endif %}
+<h2 id="attack">ATT&amp;CK techniques</h2>
+{% if attack %}<div class="scroll"><table><tr><th>ID</th><th>Technique</th><th>Tactics</th></tr>
+{% for t in attack %}<tr><td><code>{{ t.id }}</code></td><td>{{ t.name }}</td><td>{{ t.tactics | join(", ") }}</td></tr>
+{% endfor %}</table></div>{% else %}<p>None mapped.</p>{% endif %}
+
+<h2 id="indicators">Indicators</h2>
+{% if a.iocs %}<div class="scroll"><table><tr><th>Type</th><th>Value</th><th>Origin</th><th>Location</th></tr>
+{% for i in a.iocs %}<tr><td>{{ i.kind }}</td><td><code>{{ i.value }}</code></td><td>{{ i.origin }}</td><td><code>{{ i.location }}</code></td></tr>
+{% endfor %}</table></div>{% else %}<p>None found.</p>{% endif %}
+
+<h2 id="sections">Sections</h2>
+<div class="scroll"><table><tr><th>Name</th><th>Address</th><th>Permissions</th><th>Entropy</th></tr>
+{% for s in a.pe.sections %}<tr><td><code>{{ s.name }}</code></td><td><code>{{ "%#x" % s.address }}</code></td><td>{{ s.permissions }}</td><td>{{ s.entropy }}</td></tr>
+{% endfor %}</table></div>
+{% if top %}
+<h2 id="functions">Functions to read first</h2>
+{% for f in top %}<section class="finding">
+<h3><code>{{ f.name }}</code> at <code>{{ "%#x" % f.address }}</code></h3>
+<p>{{ f.reasons | join("; ") }}</p>
+{% if f.decompiled %}<details><summary>Decompiled code</summary><pre>{{ f.decompiled | trim }}</pre></details>{% endif %}
+</section>
+{% endfor %}{% endif %}
+</body>
+</html>

@@ -7,7 +7,7 @@ analysis. Results are kept in `~/.local/share/blackice`; set `BLACKICE_HOME` to 
 |---|---|
 | `analyze FILES...` | Analyse files or folders. `--no-ghidra`, `--no-capa`, `--no-floss`, `--json` |
 | `list` | Stored samples |
-| `report SAMPLE` | Markdown report |
+| `report SAMPLE` | Technical report in Markdown, or self-contained HTML with `--html` |
 | `yara SAMPLE` | Generate a YARA rule |
 | `yara-test RULE FILES...` | Run a rule against files or folders |
 | `sigma SAMPLE` | Generate Sigma rules |

@@ -6,7 +6,7 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import uvicorn
@@ -200,12 +200,13 @@ def stix_bundle(sha256: str) -> Response:
     )
 
 
-@app.get("/api/samples/{sha256}/report", response_class=PlainTextResponse)
-def markdown_report(sha256: str) -> Response:
+@app.get("/api/samples/{sha256}/report")
+def report_file(sha256: str, format: Literal["html", "md"] = "html") -> Response:
     a = _analysis(sha256)
-    return PlainTextResponse(
-        report.markdown(a),
-        headers={"content-disposition": f'attachment; filename="{a.pe.sha256[:12]}.md"'},
+    return Response(
+        report.html(a) if format == "html" else report.markdown(a),
+        media_type="text/html" if format == "html" else "text/markdown",
+        headers={"content-disposition": f'attachment; filename="{a.pe.sha256[:12]}.{format}"'},
     )
 
 

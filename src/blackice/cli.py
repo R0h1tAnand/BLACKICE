@@ -125,9 +125,15 @@ def list_command() -> None:
 
 
 @app.command()
-def report(sample: str, out: Out = None) -> None:
-    """Markdown technical report."""
-    _write(report_module.markdown(_load(sample)), out)
+def report(
+    sample: str,
+    out: Out = None,
+    html: Annotated[bool, typer.Option("--html", help="Self-contained HTML.")] = False,
+) -> None:
+    """Technical report, as Markdown or HTML. A .html output file implies --html."""
+    page = html or (out is not None and out.suffix.lower() in {".html", ".htm"})
+    render = report_module.html if page else report_module.markdown
+    _write(render(_load(sample)), out)
 
 
 @app.command("yara")

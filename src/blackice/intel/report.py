@@ -1,10 +1,12 @@
 """The technical report, as Markdown or self-contained HTML."""
 
 import re
+from pathlib import Path
 
 from jinja2 import Environment
 
 from blackice.analysis import Analysis
+from blackice.code import Function
 from blackice.intel.attack import techniques
 
 MARKDOWN = """\
@@ -73,12 +75,31 @@ def _cell(value: object) -> str:
     return text.replace("`", "'").replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def _top(analysis: Analysis) -> list[Function]:
+    functions = analysis.code.functions if analysis.code else []
+    return sorted((f for f in functions if f.score), key=lambda f: -f.score)[:5]
+
+
+def html(analysis: Analysis) -> str:
+    """One file with no scripts or remote content. Everything from the sample is escaped."""
+    template = (Path(__file__).parent / "templates" / "report.html").read_text(encoding="utf-8")
+    severities = [f.severity.value for f in analysis.findings]
+    return (
+        Environment(autoescape=True)
+        .from_string(template)
+        .render(
+            a=analysis,
+            attack=techniques(analysis.findings),
+            top=_top(analysis),
+            counts={level: severities.count(level) for level in ("high", "medium", "low")},
+        )
+    )
+
+
 def markdown(analysis: Analysis) -> str:
     environment = Environment(autoescape=False, keep_trailing_newline=True)
     environment.filters["cell"] = _cell
     environment.filters["fence"] = lambda v: str(v).replace("```", "'''").strip()
-    functions = analysis.code.functions if analysis.code else []
-    top = sorted((f for f in functions if f.score), key=lambda f: -f.score)[:5]
     return environment.from_string(MARKDOWN).render(
-        a=analysis, attack=techniques(analysis.findings), top=top
+        a=analysis, attack=techniques(analysis.findings), top=_top(analysis)
     )

@@ -79,7 +79,10 @@ export function Workbench({ sample }: { sample: Sample }) {
       <div className="mt-4 flex flex-wrap gap-2">
         <Copy text={summary.sha256} label="Copy SHA-256" />
         <a className="btn" href={`/api/samples/${summary.sha256}/report`} download>
-          Download report
+          Download HTML report
+        </a>
+        <a className="btn" href={`/api/samples/${summary.sha256}/report?format=md`} download>
+          Download Markdown
         </a>
         <a className="btn" href={`/api/samples/${summary.sha256}/stix`} download>
           Export STIX
