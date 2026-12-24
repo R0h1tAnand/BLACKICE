@@ -1,7 +1,7 @@
 # Dynamic analysis
 
-Use a disposable Windows guest. Never detonate on your daily system. These steps have not been
-verified end to end against a real guest; please report what breaks.
+Use a disposable Windows guest. Never detonate on your daily system. The README lists what has
+been tested on a real guest.
 
 ## libvirt guest
 
@@ -17,12 +17,18 @@ It asks you for a guest password, writes the agent token to `~/.local/share/blac
 and uses `sudo` once to redirect the guest's DNS and HTTP to the simulator. After a host reboot,
 run `sudo guest/redirect.sh` again.
 
+If `ufw` is active, `redirect.sh` also allows ports 10053/udp and 10080/tcp on the host's address
+in the isolated network, from its bridge only. Those rules stay until you delete them with
+`sudo ufw status numbered` and `sudo ufw delete <number>`. With another firewall, allow the same
+two ports, or the guest gets no answers. `detonate` tells you when no request arrived.
+
 ```bash
 set -a; . ~/.local/share/blackice/lab.env; set +a; uv run blackice detonate sample.exe
 ```
 
 `detonate` checks the isolation, reverts to `clean`, answers DNS and HTTP with simulated
 services, records packets, runs the sample, collects events, reverts again and correlates.
+A reverted guest wakes up at the time of its snapshot, so the agent first takes the host's time.
 Everything from the run is in `~/.local/share/blackice/runs/<sha256>`: `events.xml`,
 `services.jsonl` (requests to the simulated services) and `capture.pcapng`.
 

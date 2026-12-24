@@ -67,9 +67,10 @@ guest that has one. The API has no login and listens on 127.0.0.1 only.
 ## Status
 
 The static pipeline, research modules and dashboard are tested against programs built from
-`tests/samples`. The API tracer is tested under Wine, and event import with synthetic logs. The
-guest agent, libvirt orchestration and Windows Sandbox files have not yet been run against a real
-Windows guest.
+`tests/samples`. Detonation is tested end to end on a Windows Server 2022 guest with harmless
+64-bit and 32-bit programs from the same folder: rollback, event collection, API tracing, packet
+capture and correlation. The simulated DNS and HTTP services have not yet answered a real guest,
+and the Windows Sandbox files have not been run.
 
 ## License
 
