@@ -4,8 +4,8 @@
  *
  * It RUNS the program, so use it only inside a disposable analysis guest.
  * It is a debugger: a breakpoint sits on the first byte of each API, and the arguments are read
- * when it is hit. Calls made by Windows' own DLLs are left out. Programs can detect all this. Build one copy per architecture, because a debugger
- * reads the registers of its own kind:
+ * when it is hit. Calls made by Windows' own DLLs are left out. Programs can detect
+ * all this. Build one copy per architecture, because a debugger reads the registers of its own kind:
  *
  *   x86_64-w64-mingw32-gcc -O2 -s -municode tracer.c -o tracer64.exe
  *   i686-w64-mingw32-gcc   -O2 -s -municode tracer.c -o tracer32.exe
@@ -534,6 +534,11 @@ int wmain(int argc, wchar_t **argv) {
         case EXIT_PROCESS_DEBUG_EVENT: last = !remove_process(e.dwProcessId); break;
         case CREATE_THREAD_DEBUG_EVENT:
             add_thread(e.dwProcessId, e.dwThreadId, e.u.CreateThread.hThread);
+            /* Born while a breakpoint is lifted: it waits like the others. */
+            if (p && p->stepping) {
+                Thread *t = find_thread(e.dwThreadId);
+                if (t) t->held = SuspendThread(t->handle) != (DWORD)-1;
+            }
             break;
         case EXIT_THREAD_DEBUG_EVENT: {
             Thread *t = find_thread(e.dwThreadId);
